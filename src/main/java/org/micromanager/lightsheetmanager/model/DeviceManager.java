@@ -364,6 +364,19 @@ public class DeviceManager {
     }
 
     /**
+     * Returns the logical name of the first imaging camera that is acquiring, or null if none is.
+     * Call it with live mode off, because no camera counts as acquiring while it's on.
+     */
+    public String firstAcquiringCameraName() {
+        for (final Map.Entry<String, CameraBase> entry : allImagingCameras().entrySet()) {
+            if (entry.getValue().isAcquiring()) {
+                return entry.getKey();
+            }
+        }
+        return null;
+    }
+
+    /**
      * Returns {@code true} if all cameras in the settings are valid.
      * This is used to detect changes in pre-init properties.
      *

@@ -14,6 +14,7 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.Rectangle;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -55,10 +56,10 @@ public class CameraTab extends Panel implements ListeningPanel {
         final Panel pnlBinning = new Panel("Binning");
 
         cmbBinning_ = new ComboBox<>(new String[0], null, 80, 20);
-        cmbBinning_.setToolTipText("Set the binning of every active imaging camera.");
+        cmbBinning_.setToolTipText("Set the binning of every imaging camera.");
         lblBinningState_ = new JLabel(" ");
 
-        pnlBinning.add(new JLabel("Active imaging cameras:"), "wrap");
+        pnlBinning.add(new JLabel("Imaging cameras:"), "wrap");
         pnlBinning.add(cmbBinning_, "wrap");
         pnlBinning.add(lblBinningState_, "");
 
@@ -82,18 +83,14 @@ public class CameraTab extends Panel implements ListeningPanel {
         spnWidth_ = Spinner.createIntegerSpinner(0, 0, Integer.MAX_VALUE, 1, 6);
         spnHeight_ = Spinner.createIntegerSpinner(0, 0, Integer.MAX_VALUE, 1, 6);
 
-        // these buttons write the roi to the cameras at once, including cameras that are acquiring
-        final String notDuringRun = " Do not use while an acquisition is running.";
-        btnFullROI_.setToolTipText(
-                "Set every active imaging camera to its full sensor." + notDuringRun);
-        btnHalfROI_.setToolTipText("Set every active imaging camera to a centered ROI of half "
-                + "the sensor width and height." + notDuringRun);
-        btnQuarterROI_.setToolTipText("Set every active imaging camera to a centered ROI of a "
-                + "quarter of the sensor width and height." + notDuringRun);
-        btnEigthROI_.setToolTipText("Set every active imaging camera to a centered ROI of an "
-                + "eighth of the sensor width and height." + notDuringRun);
-        btnCustomROI_.setToolTipText("Set every active imaging camera to the offset and size "
-                + "below." + notDuringRun);
+        btnFullROI_.setToolTipText("Set every imaging camera to its full sensor.");
+        btnHalfROI_.setToolTipText("Set every imaging camera to a centered ROI of half the "
+                + "sensor width and height.");
+        btnQuarterROI_.setToolTipText("Set every imaging camera to a centered ROI of a quarter "
+                + "of the sensor width and height.");
+        btnEigthROI_.setToolTipText("Set every imaging camera to a centered ROI of an eighth "
+                + "of the sensor width and height.");
+        btnCustomROI_.setToolTipText("Set every imaging camera to the offset and size below.");
         btnCurrentROI_.setToolTipText(
                 "Fill in the fields above from the first imaging camera's current ROI.");
         spnOffsetX_.setToolTipText("Left edge of the Custom ROI, in binned pixels.");
@@ -170,38 +167,38 @@ public class CameraTab extends Panel implements ListeningPanel {
      * Sets the binning on every imaging camera, then checks that they still agree.
      */
     private void applyBinning(final int factor) {
-        // the tabs are locked during a run from the Acquisition tab, but not during a script run
-        if (model_.acquisitions().isAcquisitionRunning()) {
-            model_.studio().logs().showError(
-                    "The binning cannot be changed during an acquisition.");
+        final Map<String, CameraBase> cameras = model_.devices().allImagingCameras();
+        if (cameras.isEmpty()) {
+            model_.studio().logs().showError("No imaging camera available; check that a camera is "
+                    + "assigned in the hardware configuration.");
+            return;
+        }
+        if (cameras.values().stream().allMatch(camera -> binningOf(camera) == factor)) {
+            model_.acquisitions().updateDurationLabels();
+            refreshBinning();
+            return; // early exit => every camera already has this binning
+        }
+        final List<String> rejected = new ArrayList<>();
+        final boolean changed = CameraBase.withLiveModeOff(model_.studio(), () -> {
+            final String acquiring = model_.devices().firstAcquiringCameraName();
+            if (acquiring != null) {
+                model_.studio().logs().showError("The binning cannot be changed while "
+                        + acquiring + " is acquiring.");
+                return false;
+            }
+            for (final Map.Entry<String, CameraBase> entry : cameras.entrySet()) {
+                if (!entry.getValue().setBinning(factor)) {
+                    rejected.add(entry.getKey());
+                }
+            }
+            return true;
+        });
+        if (!changed) {
             refreshBinning();
             return;
         }
-        final Map<String, CameraBase> active = model_.devices().activeImagingCameras();
-        if (active.isEmpty()) {
-            model_.studio().logs().showError("No imaging camera available; check that a camera is "
-                    + "assigned in the hardware configuration and set as Active on the "
-                    + "Acquisition tab.");
-            return;
-        }
-        // refuse before any camera is written, so the cameras are never left at two sizes
-        for (final Map.Entry<String, CameraBase> entry : active.entrySet()) {
-            if (entry.getValue().isAcquiring()) {
-                model_.studio().logs().showError("The binning cannot be changed while "
-                        + entry.getKey() + " is acquiring.");
-                refreshBinning();
-                return;
-            }
-        }
 
-        final List<String> rejected = new ArrayList<>();
-        for (final Map.Entry<String, CameraBase> entry : active.entrySet()) {
-            if (!entry.getValue().setBinning(factor)) {
-                rejected.add(entry.getKey());
-            }
-        }
-
-        final String mismatch = CameraBase.describeFrameSizeMismatch(active);
+        final String mismatch = CameraBase.describeFrameSizeMismatch(cameras);
         // the slice timing depends on the camera ROI, which a binning change can reset
         model_.acquisitions().updateDurationLabels();
         refreshBinning();
@@ -216,9 +213,10 @@ public class CameraTab extends Panel implements ListeningPanel {
                     .append(".\n\nSee the CoreLog for the reason.\n\n");
         }
         if (mismatch != null) {
-            message.append("The imaging cameras no longer agree on frame size: ")
+            message.append("The imaging cameras have different frame sizes: ")
                     .append(mismatch)
-                    .append(".\n\nAcquisitions are blocked until they match.");
+                    .append(".\n\nAcquisitions that use these cameras together are blocked "
+                            + "until they match.");
         }
         model_.studio().logs().showError(message.toString().trim());
     }
@@ -231,8 +229,8 @@ public class CameraTab extends Panel implements ListeningPanel {
         refreshingBinning_ = true;
         try {
             cmbBinning_.removeAllItems();
-            final Map<String, CameraBase> active = model_.devices().activeImagingCameras();
-            final CameraBase[] cameras = active.values().toArray(new CameraBase[0]);
+            final Map<String, CameraBase> imagingCameras = model_.devices().allImagingCameras();
+            final CameraBase[] cameras = imagingCameras.values().toArray(new CameraBase[0]);
             binningFactors_ = CameraBase.commonAllowedBinnings(cameras);
             for (final int factor : binningFactors_) {
                 cmbBinning_.addItem(factor + "x" + factor);
@@ -240,13 +238,13 @@ public class CameraTab extends Panel implements ListeningPanel {
             // adding the first item selects it
             cmbBinning_.setSelectedIndex(-1);
             if (cameras.length == 0) {
-                showBinningState("No imaging camera is active.", false);
+                showBinningState("No imaging camera is assigned.", false);
             } else {
                 final List<String> lines = new ArrayList<>();
                 int agreed = -1;
                 boolean allKnown = true;
                 boolean agree = true;
-                for (final Map.Entry<String, CameraBase> entry : active.entrySet()) {
+                for (final Map.Entry<String, CameraBase> entry : imagingCameras.entrySet()) {
                     final int binning = binningOf(entry.getValue());
                     if (binning < 1) {
                         allKnown = false;
@@ -303,49 +301,77 @@ public class CameraTab extends Panel implements ListeningPanel {
     /**
      * Applies a per-camera ROI to every imaging camera, then checks that they still agree.
      *
-     * <p>The cameras must end up with the same frame size or the next acquisition kills the JVM, so
-     * a partial apply is reported rather than swallowed: the vendor adapter rejects an out-of-range
-     * ROI per camera, which is exactly how two cameras end up at different sizes. Failures are
-     * collected and shown once, after every camera has been tried; the previous per-camera modal
-     * dialog inside the loop froze the UI for seconds at a time.
+     * <p>Tries every camera, then shows any failures in one message. Cameras with different frame
+     * sizes can't image together.
      *
      * @param target computes the ROI to apply to a given camera, in binned pixels
      */
     private void applyROI(final Function<CameraBase, Rectangle> target) {
-        final Map<String, CameraBase> cameras = model_.devices().activeImagingCameras();
+        final Map<String, CameraBase> cameras = model_.devices().allImagingCameras();
         if (cameras.isEmpty()) {
             model_.studio().logs().showError("No imaging camera available; check that a camera is "
-                    + "assigned in the hardware configuration and set as Active on the "
-                    + "Acquisition tab.");
+                    + "assigned in the hardware configuration.");
             return;
         }
 
-        final List<String> rejected = new ArrayList<>();
+        // compute every roi first, so one camera that can't be read doesn't stop the rest
+        final Map<String, Rectangle> targets = new LinkedHashMap<>();
+        final List<String> unanswered = new ArrayList<>();
         for (final Map.Entry<String, CameraBase> entry : cameras.entrySet()) {
-            if (!entry.getValue().setROI(target.apply(entry.getValue()))) {
-                rejected.add(entry.getKey());
+            try {
+                targets.put(entry.getKey(), target.apply(entry.getValue()));
+            } catch (RuntimeException e) {
+                unanswered.add(entry.getKey());
+                model_.studio().logs().logError("could not compute the roi of "
+                        + entry.getKey() + ": " + e.getMessage());
             }
+        }
+
+        final List<String> rejected = new ArrayList<>();
+        final boolean changed = CameraBase.withLiveModeOff(model_.studio(), () -> {
+            // any roi change clears the core's image buffer, so refuse if any camera is acquiring
+            final String acquiring = model_.devices().firstAcquiringCameraName();
+            if (acquiring != null) {
+                model_.studio().logs().showError("The ROI cannot be changed while "
+                        + acquiring + " is acquiring.");
+                return false;
+            }
+            for (final Map.Entry<String, Rectangle> entry : targets.entrySet()) {
+                if (!cameras.get(entry.getKey()).setROI(entry.getValue())) {
+                    rejected.add(entry.getKey());
+                }
+            }
+            return true;
+        });
+        if (!changed) {
+            return;
         }
 
         final String mismatch = CameraBase.describeFrameSizeMismatch(cameras);
         // the slice timing depends on the camera ROI
         model_.acquisitions().updateDurationLabels();
-        if (rejected.isEmpty() && mismatch == null) {
-            return; // every camera accepted the roi and they all agree
+        if (rejected.isEmpty() && unanswered.isEmpty() && mismatch == null) {
+            return; // early exit => all ROIs equal
         }
 
         final StringBuilder message = new StringBuilder();
+        if (!unanswered.isEmpty()) {
+            message.append("No ROI could be computed for: ")
+                    .append(String.join(", ", unanswered))
+                    .append(".\n\nSee the CoreLog for the reason.\n\n");
+        }
         if (!rejected.isEmpty()) {
             message.append("The requested ROI was rejected by: ")
                     .append(String.join(", ", rejected))
-                    .append(".\n\nROI coordinates are in binned pixels, so the largest usable "
-                            + "offset and size shrink as binning grows.\n\n");
+                    .append(". See the CoreLog for the reason.\n\nThe size can't be 0, and the "
+                            + "offset plus the size must fit the sensor at the current "
+                            + "binning.\n\n");
         }
         if (mismatch != null) {
-            message.append("The imaging cameras no longer agree on frame size: ")
+            message.append("The imaging cameras have different frame sizes: ")
                     .append(mismatch)
-                    .append(".\n\nAcquisitions are blocked until they match, because cameras with "
-                            + "different frame sizes crash Micro-Manager outright.");
+                    .append(".\n\nAcquisitions that use these cameras together are blocked "
+                            + "until they match.");
         }
         model_.studio().logs().showError(message.toString().trim());
     }
