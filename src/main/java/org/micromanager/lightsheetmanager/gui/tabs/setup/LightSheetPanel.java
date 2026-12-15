@@ -9,6 +9,8 @@ import org.micromanager.lightsheetmanager.gui.components.Panel;
 import org.micromanager.lightsheetmanager.gui.components.Slider;
 import org.micromanager.lightsheetmanager.gui.components.TextField;
 import org.micromanager.lightsheetmanager.LightSheetManager;
+import org.micromanager.lightsheetmanager.model.devices.vendor.ASIScanner;
+import org.micromanager.lightsheetmanager.model.devices.vendor.SingleAxis;
 
 import javax.swing.JLabel;
 import java.util.Objects;
@@ -42,6 +44,7 @@ public class LightSheetPanel extends Panel {
     // SCAPE only
     private JLabel lblSlopeOffset_;
     private TextField txtSheetOffset_;
+    private ASIScanner scanner_; // null without PLogic, then the galvo offset field only saves its value
 
     private final int pathNum_;
 
@@ -130,9 +133,10 @@ public class LightSheetPanel extends Panel {
                 break;
             case SCAPE:
                 txtSheetOffset_ = new TextField(6);
-                final double value = model_.acquisitions().settings()
-                        .sheetCalibration().sheetOffset();
-                txtSheetOffset_.setText(String.valueOf(value));
+                if (model_.devices().isUsingPLogic()) {
+                    scanner_ = model_.devices().device("IllumSlice");
+                }
+                txtSheetOffset_.setText(String.valueOf(startingGalvoOffset()));
                 //lblSlopeOffset_ = new JLabel(strValue);
                 pnlSecond_.add(lblSheetOffset, "");
                 //pnlSecond_.add(lblSlopeOffset_, "");
@@ -192,15 +196,26 @@ public class LightSheetPanel extends Panel {
         // the offset text field is only built for SCAPE; the diSPIM layout uses the slider
         if (txtSheetOffset_ != null) {
             txtSheetOffset_.registerListener(() -> {
-                final double value = Double.parseDouble(txtSheetOffset_.getText());
-                //final double total = Math.max(-1.0, Math.min(1.0, value));
+                final double value;
+                try {
+                    value = Double.parseDouble(txtSheetOffset_.getText());
+                } catch (NumberFormatException e) {
+                    txtSheetOffset_.setValid(false);
+                    return;
+                }
+                // the text "NaN" parses, and no clamp catches it
+                if (Double.isNaN(value)) {
+                    txtSheetOffset_.setValid(false);
+                    return;
+                }
+                txtSheetOffset_.setValid(true);
+                // the card clamps nothing itself, so show what was actually applied
+                final double applied = applyGalvoOffset(value);
                 model_.acquisitions().settingsBuilder()
-                        .sheetCalibrationBuilder().sheetOffset(value);
-               // currentOffset_ = total;
-//            SwingUtilities.invokeLater(() -> {
-//                lblSlopeOffset_.setText(String.format("%.3f", total));
-//                //sldSheetOffset_.setDouble(total);
-//            });
+                        .sheetCalibrationBuilder().sheetOffset(applied);
+                if (applied != value) {
+                    txtSheetOffset_.setText(String.valueOf(applied));
+                }
             });
         }
 
@@ -245,6 +260,57 @@ public class LightSheetPanel extends Panel {
 //        btnSheetWidthPlus_.registerListener(() -> {
 //        });
 
+    }
+
+    /**
+     * Returns the card's galvo offset in millidegrees and saves it, or the saved value when the
+     * card can't be read.
+     */
+    private double startingGalvoOffset() {
+        final double saved = model_.acquisitions().settings().sheetCalibration().sheetOffset();
+        if (scanner_ == null) {
+            return saved;
+        }
+        try {
+            final double card = toMilliDegrees(Double.parseDouble(
+                    scanner_.getProperty(SingleAxis.Properties.OFFSET_X)));
+            model_.acquisitions().settingsBuilder().sheetCalibrationBuilder().sheetOffset(card);
+            return card;
+        } catch (NumberFormatException e) {
+            model_.studio().logs().logError("galvo offset: could not read the X axis offset of "
+                    + scanner_.getDeviceName() + ", keeping the saved value " + saved);
+            return saved;
+        }
+    }
+
+    /**
+     * Sends the galvo offset to the card as the X axis offset, home and position, clamped to the
+     * scanner's limits.
+     *
+     * @param milliDegrees the offset from the field
+     * @return the offset sent, in millidegrees, or the input if nothing was sent
+     */
+    private double applyGalvoOffset(final double milliDegrees) {
+        if (scanner_ == null) {
+            return milliDegrees;
+        }
+        final double min = scanner_.getMinDeflectionX();
+        final double max = scanner_.getMaxDeflectionX();
+        if (!(min < max)) {
+            model_.studio().logs().showError("The galvo offset was not sent: the deflection limits of "
+                    + scanner_.getDeviceName() + " could not be read.");
+            return milliDegrees;
+        }
+        final double degrees = Math.max(min, Math.min(max, milliDegrees / 1000.0));
+        scanner_.sa().setOffsetX(degrees);
+        scanner_.setHomeX(degrees);
+        scanner_.setPositionX(degrees);
+        return toMilliDegrees(degrees);
+    }
+
+    // rounded to a thousandth of a millidegree, which is what the card reports
+    private static double toMilliDegrees(final double degrees) {
+        return Math.round(degrees * 1000000.0) / 1000.0;
     }
 
     /**
