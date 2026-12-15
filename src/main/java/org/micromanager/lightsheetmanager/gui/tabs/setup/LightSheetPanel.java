@@ -10,7 +10,6 @@ import org.micromanager.lightsheetmanager.gui.components.Slider;
 import org.micromanager.lightsheetmanager.gui.components.TextField;
 import org.micromanager.lightsheetmanager.LightSheetManager;
 import org.micromanager.lightsheetmanager.model.devices.vendor.ASIScanner;
-import org.micromanager.lightsheetmanager.model.devices.vendor.SingleAxis;
 
 import javax.swing.JLabel;
 import java.util.Objects;
@@ -136,7 +135,13 @@ public class LightSheetPanel extends Panel {
                 if (model_.devices().isUsingPLogic()) {
                     scanner_ = model_.devices().device("IllumSlice");
                 }
-                txtSheetOffset_.setText(String.valueOf(startingGalvoOffset()));
+                if (scanner_ != null) {
+                    // the sheet is static, so the x axis holds the galvo offset and never sweeps
+                    scanner_.sa().setAmplitudeX(0.0);
+                }
+                // the card can lose the offset in a restart, so send the saved one
+                txtSheetOffset_.setText(String.valueOf(
+                        applyGalvoOffset(acqSettings.sheetCalibration().sheetOffset())));
                 //lblSlopeOffset_ = new JLabel(strValue);
                 pnlSecond_.add(lblSheetOffset, "");
                 //pnlSecond_.add(lblSlopeOffset_, "");
@@ -263,31 +268,10 @@ public class LightSheetPanel extends Panel {
     }
 
     /**
-     * Returns the card's galvo offset in millidegrees and saves it, or the saved value when the
-     * card can't be read.
-     */
-    private double startingGalvoOffset() {
-        final double saved = model_.acquisitions().settings().sheetCalibration().sheetOffset();
-        if (scanner_ == null) {
-            return saved;
-        }
-        try {
-            final double card = toMilliDegrees(Double.parseDouble(
-                    scanner_.getProperty(SingleAxis.Properties.OFFSET_X)));
-            model_.acquisitions().settingsBuilder().sheetCalibrationBuilder().sheetOffset(card);
-            return card;
-        } catch (NumberFormatException e) {
-            model_.studio().logs().logError("galvo offset: could not read the X axis offset of "
-                    + scanner_.getDeviceName() + ", keeping the saved value " + saved);
-            return saved;
-        }
-    }
-
-    /**
      * Sends the galvo offset to the card as the X axis offset, home and position, clamped to the
      * scanner's limits.
      *
-     * @param milliDegrees the offset from the field
+     * @param milliDegrees the offset to send
      * @return the offset sent, in millidegrees, or the input if nothing was sent
      */
     private double applyGalvoOffset(final double milliDegrees) {
