@@ -210,13 +210,16 @@ public class CameraTab extends Panel implements ListeningPanel {
         if (!rejected.isEmpty()) {
             message.append("Binning ").append(factor).append("x").append(factor)
                     .append(" was not set on: ").append(String.join(", ", rejected))
-                    .append(".\n\nSee the CoreLog for the reason.\n\n");
+                    .append(".\n\n");
         }
         if (mismatch != null) {
             message.append("The imaging cameras have different frame sizes: ")
                     .append(mismatch)
                     .append(".\n\nAcquisitions that use these cameras together are blocked "
-                            + "until they match.");
+                            + "until they match.\n\n");
+        }
+        if (!rejected.isEmpty()) {
+            message.append("See the CoreLog for details.");
         }
         model_.studio().logs().showError(message.toString().trim());
     }
@@ -358,20 +361,22 @@ public class CameraTab extends Panel implements ListeningPanel {
         if (!unanswered.isEmpty()) {
             message.append("No ROI could be computed for: ")
                     .append(String.join(", ", unanswered))
-                    .append(".\n\nSee the CoreLog for the reason.\n\n");
+                    .append(".\n\n");
         }
         if (!rejected.isEmpty()) {
             message.append("The requested ROI was rejected by: ")
                     .append(String.join(", ", rejected))
-                    .append(". See the CoreLog for the reason.\n\nThe size can't be 0, and the "
-                            + "offset plus the size must fit the sensor at the current "
-                            + "binning.\n\n");
+                    .append(".\n\nThe size can't be 0, and the offset plus the size must fit the "
+                            + "sensor at the current binning.\n\n");
         }
         if (mismatch != null) {
             message.append("The imaging cameras have different frame sizes: ")
                     .append(mismatch)
                     .append(".\n\nAcquisitions that use these cameras together are blocked "
-                            + "until they match.");
+                            + "until they match.\n\n");
+        }
+        if (!rejected.isEmpty() || !unanswered.isEmpty()) {
+            message.append("See the CoreLog for details.");
         }
         model_.studio().logs().showError(message.toString().trim());
     }
