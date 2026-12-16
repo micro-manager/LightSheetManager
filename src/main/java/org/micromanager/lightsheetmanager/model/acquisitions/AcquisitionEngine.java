@@ -28,9 +28,11 @@ import org.micromanager.lightsheetmanager.model.autofocus.AutofocusAdapter;
 import org.micromanager.lightsheetmanager.model.channels.ChannelSpec;
 import org.micromanager.lightsheetmanager.model.devices.cameras.CameraBase;
 import org.micromanager.lightsheetmanager.model.devices.vendor.ASIXYStage;
+import org.micromanager.lightsheetmanager.model.utils.NumberUtils;
 
 import java.awt.geom.Point2D;
 import java.io.File;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -352,6 +354,32 @@ public abstract class AcquisitionEngine implements AcquisitionManager, MMAcquist
     public abstract void recalculateSliceTiming();
 
     public abstract void updateDurationLabels();
+
+    /**
+     * Returns the total duration as text.
+     *
+     * @param seconds the total duration in seconds
+     * @return the total duration as text
+     */
+    static String formatTotalDuration(final double seconds) {
+        // not finite, or more seconds than a Duration holds
+        if (!Double.isFinite(seconds) || seconds > Long.MAX_VALUE) {
+            return "-";
+        }
+        // less than 1 minute
+        if (seconds < 60) {
+            return NumberUtils.doubleToDisplayString(seconds) + " s";
+        }
+        // between 1 minute and 1 hour
+        final Duration wholeSeconds = Duration.ofSeconds(Math.round(seconds));
+        if (wholeSeconds.toHours() < 1) {
+            return wholeSeconds.toMinutes() + " min " + wholeSeconds.toSecondsPart() + " s";
+        }
+        // 1 hour or longer
+        final Duration wholeMinutes = Duration.ofMinutes(Math.round(seconds / 60));
+        return NumberUtils.doubleToDisplayString(wholeMinutes.toHours()) + " hr "
+                + wholeMinutes.toMinutesPart() + " min";
+    }
 
     public void setDurationPanel(final DurationPanel panel) {
         pnlDuration_ = Objects.requireNonNull(panel);
