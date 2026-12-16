@@ -3,6 +3,7 @@ package org.micromanager.lightsheetmanager.gui.tabs;
 import org.micromanager.lightsheetmanager.LightSheetManager;
 import org.micromanager.lightsheetmanager.api.data.AutofocusMode;
 import org.micromanager.lightsheetmanager.api.data.AutofocusType;
+import org.micromanager.lightsheetmanager.api.data.GeometryType;
 import org.micromanager.lightsheetmanager.api.internal.ScapeAcquisitionSettings;
 import org.micromanager.lightsheetmanager.gui.components.Button;
 import org.micromanager.lightsheetmanager.gui.components.CheckBox;
@@ -143,8 +144,11 @@ public class AutofocusTab extends Panel implements ListeningPanel {
      //   pnlGeneralOptions.add(spnToleranceUm_, "wrap");
         pnlGeneralOptions.add(lblScoringAlgorithm, "");
         pnlGeneralOptions.add(cmbScoringMethod_, "wrap");
-        pnlGeneralOptions.add(lblMode, "");
-        pnlGeneralOptions.add(cmbAutofocusMode_, "wrap");
+        // on SCAPE only the piezo changes the focus, so there is no mode to pick
+        if (model_.devices().adapter().geometry() != GeometryType.SCAPE) {
+            pnlGeneralOptions.add(lblMode, "");
+            pnlGeneralOptions.add(cmbAutofocusMode_, "wrap");
+        }
         pnlGeneralOptions.add(btnRunAutofocus_, "");
 
         // autofocus options during acquisition
