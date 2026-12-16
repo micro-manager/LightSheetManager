@@ -2,6 +2,7 @@ package org.micromanager.lightsheetmanager.gui.tabs;
 
 import org.micromanager.lightsheetmanager.LightSheetManager;
 import org.micromanager.lightsheetmanager.gui.components.Button;
+import org.micromanager.lightsheetmanager.gui.components.CheckBox;
 import org.micromanager.lightsheetmanager.gui.components.ComboBox;
 import org.micromanager.lightsheetmanager.gui.components.ListeningPanel;
 import org.micromanager.lightsheetmanager.gui.components.Panel;
@@ -27,7 +28,7 @@ public class CameraTab extends Panel implements ListeningPanel {
     private int[] binningFactors_ = new int[0];
     private boolean refreshingBinning_;
 
-    private Button btnUnchangedROI_;
+    private CheckBox cbxRestoreROI_;
     private Button btnFullROI_;
     private Button btnHalfROI_;
     private Button btnQuarterROI_;
@@ -70,7 +71,7 @@ public class CameraTab extends Panel implements ListeningPanel {
         final JLabel lblWidth = new JLabel("Width:");
         final JLabel lblHeight = new JLabel("Height:");
 
-        btnUnchangedROI_ = new Button("Unchanged", 140, 30);
+        cbxRestoreROI_ = new CheckBox("Restore ROI", false);
         btnFullROI_ = new Button("Full", 70, 30);
         btnHalfROI_ = new Button("1/2", 70, 30);
         btnQuarterROI_ = new Button("1/4", 70, 30);
@@ -83,6 +84,10 @@ public class CameraTab extends Panel implements ListeningPanel {
         spnWidth_ = Spinner.createIntegerSpinner(0, 0, Integer.MAX_VALUE, 1, 6);
         spnHeight_ = Spinner.createIntegerSpinner(0, 0, Integer.MAX_VALUE, 1, 6);
 
+        cbxRestoreROI_.setEnabled(false); // TODO: save the ROI and restore it when the plugin opens
+
+        cbxRestoreROI_.setToolTipText("Needs to be implemented, it will restore the last ROI when "
+                + "the plugin opens.");
         btnFullROI_.setToolTipText("Set every imaging camera to its full sensor.");
         btnHalfROI_.setToolTipText("Set every imaging camera to a centered ROI of half the "
                 + "sensor width and height.");
@@ -98,7 +103,7 @@ public class CameraTab extends Panel implements ListeningPanel {
         spnWidth_.setToolTipText("Width of the Custom ROI, in binned pixels.");
         spnHeight_.setToolTipText("Height of the Custom ROI, in binned pixels.");
 
-        pnlROI.add(btnUnchangedROI_, "span 2, wrap");
+        pnlROI.add(cbxRestoreROI_, "span 2, wrap");
         pnlROI.add(btnFullROI_, "");
         pnlROI.add(btnHalfROI_, "wrap");
         pnlROI.add(btnQuarterROI_, "");
