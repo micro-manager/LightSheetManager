@@ -26,17 +26,6 @@ public interface AcquisitionManager {
     Future<?> requestRun();
 
     /**
-     * Request that Micro-Manager's speed test is run, which streams the camera to the save
-     * directory.
-     *
-     * <p>It is not an acquisition, so a stop request does not end it. The future completes
-     * normally however it ends.
-     *
-     * @return a future that completes when the request is over
-     */
-    Future<?> requestSpeedTest();
-
-    /**
      * Request that a test acquisition is run.
      *
      * <p>A test acquisition runs a single time point and does not save anything to disk. The

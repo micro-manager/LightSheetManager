@@ -46,7 +46,6 @@ public class AcquisitionTab extends Panel implements ListeningPanel, SettingsLis
     private ToggleButton btnPauseAcquisition_;
     private Button btnTestAcquisition_;
     private Button btnOpenPlaylist_;
-    private Button btnSpeedTest_;
     private Button btnRunOverviewAcq_;
 
     // durations
@@ -166,7 +165,6 @@ public class AcquisitionTab extends Panel implements ListeningPanel, SettingsLis
 
         btnTestAcquisition_ = new Button("Test Acquisition", 120, 30);
         btnOpenPlaylist_ = new Button("Playlist...", 120, 30);
-        btnSpeedTest_ = new Button("Speed test", 120, 30);
 
         btnRunOverviewAcq_ = new Button("Overview Acquisition", 140, 30);
 
@@ -177,8 +175,6 @@ public class AcquisitionTab extends Panel implements ListeningPanel, SettingsLis
         btnPauseAcquisition_.setToolTipText("Pause or resume the running acquisition.");
         btnOpenPlaylist_.setToolTipText(
                 "Open the playlist to run a sequence of acquisitions.");
-        btnSpeedTest_.setToolTipText("Needs a fix in Micro-Manager, its speed test only runs with "
-                + "a camera named \"Camera\".");
 
         final boolean channelsEnabled = settings.channels().enabled();
         cbxUseChannels_ = new CheckBox("Channels", channelsEnabled);
@@ -204,7 +200,6 @@ public class AcquisitionTab extends Panel implements ListeningPanel, SettingsLis
         swapTimingSettingsPanels(isUsingAdvancedTiming);
 
         btnRunOverviewAcq_.setEnabled(false); // TODO: re-enable when these features are put in
-        btnSpeedTest_.setEnabled(false); // TODO: enable when Micro-Manager's speed test is fixed
 
         // set ui sizes, should match the MigLayout constraints
         pnlChannelTable_.setAbsoluteSize(280, 400);
@@ -217,7 +212,6 @@ public class AcquisitionTab extends Panel implements ListeningPanel, SettingsLis
         pnlButtons_.add(btnTestAcquisition_, "");
         pnlButtons_.add(btnRunOverviewAcq_, "");
         pnlButtons_.add(btnOpenPlaylist_, "");
-        pnlButtons_.add(btnSpeedTest_, "");
 
         // 3 panel layout
         pnlLeft.add(pnlDurations_, "growx, growy");
@@ -256,7 +250,7 @@ public class AcquisitionTab extends Panel implements ListeningPanel, SettingsLis
         // toggle acquisition running
         btnRunAcquisition_.registerListener(() -> {
             if (btnRunAcquisition_.isSelected()) {
-                runAcquisition(false);
+                runAcquisition();
             } else {
                 // confirm first: one stray click discards a run in progress
                 if (DialogUtils.showYesNoDialog(this, "Stop Acquisition",
@@ -284,7 +278,6 @@ public class AcquisitionTab extends Panel implements ListeningPanel, SettingsLis
         btnOpenPlaylist_.registerListener(() -> acqTableFrame_.setVisible(true));
         btnOpenPlaylist_.setEnabled(false); // TODO: enable when playlist is implemented
 
-        btnSpeedTest_.registerListener(() -> runAcquisition(true));
         btnTestAcquisition_.registerListener(this::runTestAcquisition);
         btnRunOverviewAcq_.registerListener(() -> {
             // TODO: run the overview acq
@@ -358,11 +351,9 @@ public class AcquisitionTab extends Panel implements ListeningPanel, SettingsLis
         });
     }
 
-    private void runAcquisition(boolean speedTest) {
+    private void runAcquisition() {
         btnTestAcquisition_.setEnabled(false);
-        waitForAcquisition(speedTest
-                ? model_.acquisitions().requestSpeedTest()
-                : model_.acquisitions().requestRun());
+        waitForAcquisition(model_.acquisitions().requestRun());
     }
 
     private void runTestAcquisition() {
