@@ -11,8 +11,19 @@ public final class StageScanUtils {
         throw new AssertionError("Utility class; do not instantiate.");
     }
 
-    // Compute appropriate motor speed in mm/s for the given stage scanning settings
-    public static double computeScanSpeed(final AcquisitionSettings settings) {
+    /**
+     * Returns the stage speed for a stage scan.
+     *
+     * <p>The speed is halved when the views are interleaved. When the channel switches every
+     * slice, the speed is divided by the number of channels, because each slice is imaged in
+     * every channel.
+     *
+     * @param settings the acquisition settings
+     * @param isFirstView true to use the first view's angle, false to use the second's
+     * @return the scan speed in mm/s
+     */
+    public static double computeScanSpeed(
+            final AcquisitionSettings settings, final boolean isFirstView) {
         double sliceDurationMs = settings.timing().sliceDurationMs();
         if (settings.acquisitionMode() == AcquisitionMode.STAGE_SCAN_INTERLEAVED) {
             // pretend like our slice takes twice as long so that we move the correct speed
@@ -21,24 +32,33 @@ public final class StageScanUtils {
         }
         final int channelsPerPass = computeScanChannelsPerPass(settings);
         final double speedFactor = GeometryUtils.getStageGeometricSpeedFactor(
-                settings.stageScan().firstViewAngle(), settings.volume().firstView() == 1);
+                settings.stageScan().firstViewAngle(), isFirstView);
         return settings.volume().sliceStepSize() * speedFactor / sliceDurationMs / channelsPerPass;
     }
 
-    // compute how many channels we do in each one-way scan, at least 1 so the speed and the scan
-    // line count never divide by 0 when channels are enabled but none is used
+    /**
+     * Returns how many channels are imaged in each one-way scan.
+     *
+     * <p>That is all of them when the channel switches every slice, and 1 when each channel gets
+     * its own scan.
+     *
+     * @param settings the acquisition settings
+     * @return the number of channels in each scan, at least 1
+     */
     public static int computeScanChannelsPerPass(final AcquisitionSettings settings) {
         return settings.channels().mode() == ChannelMode.SLICE_HW
                 ? Math.max(1, settings.channels().count()) : 1;
     }
 
     /**
-     * Compute appropriate acceleration time in ms for the specified motor speed.
-     * Set to be 10ms + 0-100ms depending on relative speed to max, all scaled by factor specified on the settings panel
+     * Returns the acceleration time for a stage scan at the given speed.
+     *
+     * <p>That is 10 ms, plus up to 100 ms in proportion to how close the speed is to the stage's
+     * maximum, all scaled by the acceleration factor.
      *
      * @param motorSpeed the scan speed in mm/s
      * @param maxMotorSpeed the maximum speed of the stage in mm/s
-     * @param stageScanAccelFactor the factor specified on the settings panel
+     * @param stageScanAccelFactor the acceleration factor
      * @return the acceleration time in ms
      */
     public static double computeScanAcceleration(final double motorSpeed, final double maxMotorSpeed, final double stageScanAccelFactor) {

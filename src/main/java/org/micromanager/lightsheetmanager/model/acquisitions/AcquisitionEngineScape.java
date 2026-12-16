@@ -2204,7 +2204,8 @@ public class AcquisitionEngineScape extends AcquisitionEngine {
     private double getScanStageAcceleration(final ScapeAcquisitionSettings settings) {
         final ASIXYStage stage = model_.devices().device("SampleXY");
         // extra 1 for rounding up that often happens in controller
-        return StageScanUtils.computeScanAcceleration(StageScanUtils.computeScanSpeed(settings),
+        return StageScanUtils.computeScanAcceleration(
+                StageScanUtils.computeScanSpeed(settings, true),
                 stage.getMaxSpeedX(), settings.stageScan().accelerationFactor()) + 1;
     }
 

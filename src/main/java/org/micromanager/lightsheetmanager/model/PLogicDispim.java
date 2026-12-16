@@ -223,7 +223,8 @@ public class PLogicDispim {
             double actualMotorSpeed;
 
             // figure out the speed we should be going according to slice period, slice spacing, geometry, etc.
-            final double requestedMotorSpeed = StageScanUtils.computeScanSpeed(settings);  // in mm/sec
+            final double requestedMotorSpeed = StageScanUtils.computeScanSpeed(
+                    settings, settings.volume().firstView() == 1);  // in mm/sec
 
             final boolean isInterleaved = (settings.acquisitionMode() == AcquisitionMode.STAGE_SCAN_INTERLEAVED);
 
