@@ -437,7 +437,7 @@ public class AcquisitionEngineDispim extends AcquisitionEngine {
             }
             cameraNames = cameraDeviceNames.toArray(new String[0]);
         } else {
-            if (acqSettings_.volume().numViews() > 1) {
+            if (acqSettings_.views().numViews() > 1) {
                 cameraNames = new String[]{
                         model_.devices().device("Imaging1Camera").getDeviceName(),
                         model_.devices().device("Imaging2Camera").getDeviceName()
@@ -973,7 +973,7 @@ public class AcquisitionEngineDispim extends AcquisitionEngine {
     private double computeActualVolumeDuration(final DispimAcquisitionSettings acqSettings) {
         final ChannelMode channelMode = acqSettings.channels().mode();
         final int numChannels = acqSettings.channels().count();
-        final int numViews = acqSettings.volume().numViews();
+        final int numViews = acqSettings.views().numViews();
         final double delayBeforeSide = acqSettings.volume().delayBeforeView();
         int numCameraTriggers = acqSettings.volume().slicesPerView();
         if (acqSettings.cameraMode() == CameraMode.OVERLAP) {
