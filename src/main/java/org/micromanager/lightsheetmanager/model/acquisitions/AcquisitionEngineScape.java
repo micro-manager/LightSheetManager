@@ -432,16 +432,9 @@ public class AcquisitionEngineScape extends AcquisitionEngine {
                 cameraNames = names.toArray(String[]::new);
             } else {
                // standard camera setup
-               if (settings.volume().numViews() > 1) {
-                  cameraNames = new String[] {
-                        model_.devices().device("Imaging1Camera").getDeviceName(),
-                        model_.devices().device("Imaging2Camera").getDeviceName()
-                  };
-               } else {
-                  cameraNames = new String[] {
-                        model_.devices().device("ImagingCamera").getDeviceName()
-                  };
-               }
+               cameraNames = new String[] {
+                     model_.devices().device("ImagingCamera").getDeviceName()
+               };
             }
         }
         return cameraNames;
@@ -785,7 +778,6 @@ public class AcquisitionEngineScape extends AcquisitionEngine {
                     }
 
                     // NOTE: not sure why this is being triggered twice with only 1 camera; so we need guard
-                    // TODO: enable 2 sided acquisition
                     if (scanner.getSPIMState().equals(ASIScanner.SPIMState.IDLE)) {
                         controllerInstance.triggerControllerStartAcquisition(settings.acquisitionMode());
                     }
@@ -2172,7 +2164,6 @@ public class AcquisitionEngineScape extends AcquisitionEngine {
 
     public double computeVolumeDuration() {
         final ChannelMode channelMode = acqSettings_.channels().mode();
-        final int numViews = acqSettings_.volume().numViews();
         final int numChannels = acqSettings_.channels().count();
         final double delayBeforeView = acqSettings_.volume().delayBeforeView();
 
@@ -2181,7 +2172,7 @@ public class AcquisitionEngineScape extends AcquisitionEngine {
             numCameraTriggers += 1;
         }
 
-        // stackDuration is per-view, per-channel, per-position
+        // stackDuration is per-channel, per-position
         final double stackDuration = numCameraTriggers * acqSettings_.timing().sliceDurationMs();
 
         // estimate a stage scan only if stage scanning is available, otherwise a galvo scan
@@ -2191,21 +2182,16 @@ public class AcquisitionEngineScape extends AcquisitionEngine {
             // TODO(Jon): double-check these calculations below, at least they are better than before ;-)
             if (acqSettings_.acquisitionMode() == AcquisitionMode.STAGE_SCAN) {
                 if (channelMode == ChannelMode.SLICE_HW) {
-                    return retraceTime + (numViews * ((rampDuration * 2) + (stackDuration * numChannels)));
+                    return retraceTime + (rampDuration * 2) + (stackDuration * numChannels);
                 } else {
                     // "normal" stage scan with volume channel switching
-                    if (numViews == 1) {
-                        // single-view so will retrace at beginning of each channel
-                        return ((rampDuration * 2) + stackDuration + retraceTime) * numChannels;
-                    } else {
-                        // will only retrace at very start/end
-                        return retraceTime + (numViews * ((rampDuration * 2) + stackDuration) * numChannels);
-                    }
+                    // single-view so will retrace at beginning of each channel
+                    return ((rampDuration * 2) + stackDuration + retraceTime) * numChannels;
                 }
             } else {
                 // TODO: do i need this case? is it correct?
                 // catch-all for NO_SCAN, etc
-                return (rampDuration * 2) + (stackDuration * numChannels * numViews) + retraceTime;
+                return (rampDuration * 2) + (stackDuration * numChannels) + retraceTime;
             }
         } else {
             // GALVO_SCAN (piezo-like logic for SCAPE)
@@ -2213,10 +2199,10 @@ public class AcquisitionEngineScape extends AcquisitionEngine {
             final double channelSwitchDelay = (channelMode == ChannelMode.VOLUME) ? 500.0 : 0.0;
             if (channelMode == ChannelMode.SLICE_HW) {
                 // channels switched per slice
-                return numViews * (delayBeforeView + stackDuration * numChannels); // channelSwitchDelay = 0
+                return delayBeforeView + stackDuration * numChannels; // channelSwitchDelay = 0
             } else { // VOLUME and VOLUME_HW
                 // channels switched per volume
-                return numViews * numChannels * (delayBeforeView + stackDuration)
+                return numChannels * (delayBeforeView + stackDuration)
                         + (numChannels - 1) * channelSwitchDelay;
             }
         }
@@ -2250,7 +2236,7 @@ public class AcquisitionEngineScape extends AcquisitionEngine {
         }
         final double retraceSpeed = retraceRelativeSpeedPercent / 100 * stage.getMaxSpeedX();
         final double speedFactor = GeometryUtils.getStageGeometricSpeedFactor(
-                settings.stageScan().firstViewAngle(), settings.volume().firstView() == 1);
+                settings.stageScan().firstViewAngle(), true);
         final double scanDistance = settings.volume().slicesPerView() * settings.volume().sliceStepSize() * speedFactor;
         final double accelerationX = getScanStageAcceleration(settings);
         final double retraceDuration = scanDistance / retraceSpeed + accelerationX * 2;
