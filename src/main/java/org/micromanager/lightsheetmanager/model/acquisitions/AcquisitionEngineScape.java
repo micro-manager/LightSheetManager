@@ -1349,7 +1349,7 @@ public class AcquisitionEngineScape extends AcquisitionEngine {
         if (model_.devices().isUsingPLogic() && controller_ != null) {
             // SCAPE: leave the imaging piezo where it is instead of driving it to 0. Parking at 0
             // defocuses the live view and re-introduces the first-frame jump on the next run.
-            controller_.cleanUpControllerAfterAcquisition(acqSettings_, false);
+            controller_.cleanUpControllerAfterAcquisition(false);
             controller_.stopSPIMStateMachines();
         }
 

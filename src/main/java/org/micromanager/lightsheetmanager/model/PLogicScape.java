@@ -76,7 +76,6 @@ public class PLogicScape {
         zStage_ = devices_.device("SampleZ");
     }
 
-    // TODO: numViews > 2
     /**
      * call special version which will only set the slice offset and not refresh everything else
      * @param settings
@@ -86,67 +85,21 @@ public class PLogicScape {
     public boolean prepareControllerForAcquisitionOffsetOnly(
             final ScapeAcquisitionSettings settings,
             final double channelOffset) {
-
-        final int numViews = settings.volume().numViews();
-        final int firstView = settings.volume().firstView();
-
-        if (numViews > 1 || firstView == 1) {
-            final boolean success = prepareControllerForAcquisitionSide(settings, 1, channelOffset, true);
-            if (!success) {
-                return false;
-            }
-        }
-
-        if (numViews > 1 || firstView != 1) {
-            final boolean success = prepareControllerForAcquisitionSide(settings, 2, channelOffset, true);
-            if (!success) {
-                return false;
-            }
-        }
-        return true;
+        return prepareScannerAndPiezo(settings, channelOffset, true);
     }
 
     public boolean prepareControllerForAcquisition(
             final ScapeAcquisitionSettings settings,
             final double channelOffset) {
-        // turn off beam and scan on both sides (they are turned off by SPIM state machine anyway)
+        // turn off beam and scan (they are turned off by SPIM state machine anyway)
         // also ensures that properties match reality at end of acquisition
         // SPIM state machine restores position of beam at end of SPIM state machine, now it
         // will be restored to blanking position
         scanner_.setBeamOn(false);
         scanner_.sa().setModeX(SingleAxis.Mode.DISABLED);
 
-        final int numViews = settings.volume().numViews();
-        final int firstView = settings.volume().firstView();
-
-        // set up controller with appropriate SPIM parameters for each active side
-        // some of these things only need to be done once if the same micro-mirror
-        //   card is used (as is typical) but keeping code universal to handle
-        //   case where MM devices reside on different controller cards
-        // Note: firstView starts counting from 1...n views
-        if (numViews > 1 || firstView == 1) {
-            final boolean success = prepareControllerForAcquisitionSide(settings, 1, channelOffset, false);
-            if (!success) {
-                return false;
-            }
-        }
-//        if (numViews > 1 || firstView != 1) {
-//            final boolean success = prepareControllerForAcquisitionSide(settings, 2, channelOffset, false);
-//            if (!success) {
-//                return false;
-//            }
-//        }
-
-        if (settings.stageScan().enabled()
-                && settings.acquisitionMode() == AcquisitionMode.STAGE_SCAN_INTERLEAVED) {
-            if (settings.volume().numViews() != 2) {
-                model_.logging().reportError("Interleaved stage scan only possible for 2-sided acquisition.");
-                return false;
-            }
-            if (settings.cameraMode() == CameraMode.OVERLAP) {
-                model_.logging().reportError("Interleaved stage scan not compatible with overlap camera mode.");
-                return false;
-            }
+        if (!prepareScannerAndPiezo(settings, channelOffset, false)) {
+            return false;
         }
 
         // make sure set to use TTL signal from backplane in case PLOGIC_LASER is set to PLogicMode different from diSPIM shutter
@@ -169,18 +122,17 @@ public class PLogicScape {
             // use the # of slices and slice spacing that the user specifies
             // because the XY stage is 45 degrees from the objectives have to move it sqrt(2) * slice step size
             // for now use the current X position as the start of acquisition and always start in positive X direction
-            // for now always do serpentine scan with 2 passes at the same Y location, one pass each direction over the sample
+            // for now always do raster scan at the same Y location
             // => total scan distance = # slices * slice step size * sqrt(2)
             //    scan start position = current X position
             //    scan stop position = scan start position + total distance
             //    slow axis start = current Y position
             //    slow axis stop = current Y position
             //    X motor speed = slice step size * sqrt(2) / slice duration
-            //    number of scans = number of sides (1 or 2)
-            //    scan mode = serpentine for 2-sided non-interleaved, raster otherwise (need to revisit for 2D stage scanning)
+            //    number of scans = one for each channel, or 1 if channels are off or switch every slice
+            //    scan mode = raster (need to revisit for 2D stage scanning)
             //    X acceleration time = use whatever current setting is
-            //    scan settling time = delay before side
-            final boolean isInterleaved = (settings.acquisitionMode() == AcquisitionMode.STAGE_SCAN_INTERLEAVED);
+            //    scan settling time = delay before the first slice
 
             // figure out the speed we should be going according to slice period, slice spacing, geometry, etc.
             final double requestedMotorSpeed = StageScanUtils.computeScanSpeed(settings);  // in mm/sec
@@ -207,21 +159,13 @@ public class PLogicScape {
                     xyStage_.getMaxSpeedX(), settings.stageScan().accelerationFactor()));
 
             // set the scan pattern and number of scans appropriately
-            int numLines = settings.volume().numViews();
-            if (isInterleaved) {
-                numLines = 1;  // assure in acquisition code that we can't have single-sided interleaved
-            }
+            int numLines = 1;
             if (settings.channels().enabled()) {
-                numLines = numLines * (settings.channels().count() / StageScanUtils.computeScanChannelsPerPass(settings));
+                numLines = settings.channels().count() / StageScanUtils.computeScanChannelsPerPass(settings);
             }
             xyStage_.setScanNumLines(numLines);
-
-            final boolean isStageScan2Sided = (settings.acquisitionMode() == AcquisitionMode.STAGE_SCAN)
-                    && settings.volume().numViews() == 2;
-
-            xyStage_.setScanPattern(isStageScan2Sided ?
-                    ASIXYStage.ScanPattern.SERPENTINE : ASIXYStage.ScanPattern.RASTER);
-            xyStage_.setScanSettlingTime(acqSettings_.volume().delayBeforeView());
+            xyStage_.setScanPattern(ASIXYStage.ScanPattern.RASTER);
+            xyStage_.setScanSettlingTime(settings.volume().delayBeforeView());
 
             if (xyStage_.getAxisPolarityX() != ASIXYStage.AxisPolarity.NORMAL) {
                 model_.logging().reportError(
@@ -302,25 +246,19 @@ public class PLogicScape {
      * @param centerPiezos true to move piezos to center position
      * @return false if there is a fatal error, true if successful
      */
-    public boolean cleanUpControllerAfterAcquisition(final ScapeAcquisitionSettings settings, final boolean centerPiezos) {
+    public boolean cleanUpControllerAfterAcquisition(final boolean centerPiezos) {
         // clear "acquisition running" flag on PLC
         plcCamera_.setPreset(2);
         plcLaser_.setPreset(2);
 
-        final int numViews = settings.volume().numViews();
-        final int firstView = settings.volume().firstView();
+        // make sure SPIM state machine is stopped
+        scanner_.setSPIMState(ASIScanner.SPIMState.IDLE);
+        piezo_.setSPIMState(ASIPiezo.SPIMState.IDLE);
 
-        if (numViews > 1 || firstView == 1) {
-            final boolean success = cleanUpControllerAfterAcquisitionSide(1, centerPiezos, 0.0);
-            if (!success) {
-                return false;
-            }
-        }
-        if (numViews > 1 || firstView != 1) {
-            final boolean success = cleanUpControllerAfterAcquisitionSide(2, centerPiezos, 0.0);
-            if (!success) {
-                return false;
-            }
+        // a run never writes the sheet width or offset, so there is nothing to restore
+
+        if (centerPiezos) {
+            piezo_.setPosition(0.0);
         }
 
         // clean up planar correction if needed
@@ -333,9 +271,8 @@ public class PLogicScape {
         return true;
     }
 
-    public boolean prepareControllerForAcquisitionSide(
+    private boolean prepareScannerAndPiezo(
             final ScapeAcquisitionSettings settings,
-            final int view,
             final double channelOffset,
             final boolean offsetOnly) {
 
@@ -393,8 +330,6 @@ public class PLogicScape {
         double piezoCenter;
         if (settings.stageScan().enabled()) {
             // for stage scanning we define the piezo position to be the home position (normally 0)
-            // this is basically required for interleaved mode (otherwise piezo would be moving every slice)
-            //    and by convention we'll do it for all stage scanning
             piezoCenter = piezo_.getHomePosition() * 1000.0; // convert mm to um
         } else {
             // TODO: add centerAtCurrentZ to acqSettings
@@ -441,17 +376,13 @@ public class PLogicScape {
         }
 
         // FIXME: more light sheet setup
-        //final double slope1 = settings.sliceCalibration(1).sliceSlope();
-        //final double slope2 = settings.sliceCalibration(2).sliceSlope();
-        double sliceRate = settings.sliceCalibration().slope();//(view == 1) ? slope1 : slope2;
+        double sliceRate = settings.sliceCalibration().slope();
         if (NumberUtils.doublesEqual(sliceRate, 0.0)) {
             model_.logging().reportError("The \"Galvo constant\" is not set, it must not be 0.\n" +
                     "Please update the value on the setup tab.");
             return false;
         }
-        //final double offset1 = settings.sliceCalibration(1).sliceOffset() + channelOffset;
-        //final double offset2 = settings.sliceCalibration(2).sliceOffset() + channelOffset;
-        double sliceOffset = settings.sliceCalibration().offset() + channelOffset; //(view == 1) ? offset1 : offset2;
+        double sliceOffset = settings.sliceCalibration().offset() + channelOffset;
         double sliceAmplitude = piezoAmplitude / sliceRate;
         // The galvo/sheet offset must always land on the true imaging plane. For a stage scan the
         // piezo convention parks piezoCenter at home (~0); using that here would place the sheet on
@@ -506,13 +437,9 @@ public class PLogicScape {
             scanner_.sa().setAmplitudeY(sliceAmplitude);
             scanner_.sa().setOffsetY(sliceCenter);
             scanner_.setSPIMNumSlices(numSlicesHW);
-            scanner_.setSPIMNumSides(settings.volume().numViews());
-
-            if (settings.volume().firstView() == 1) {
-                scanner_.setSPIMFirstSide(ASIScanner.SPIMSide.A);
-            } else {
-                scanner_.setSPIMFirstSide(ASIScanner.SPIMSide.B);
-            }
+            // SCAPE has a single view, on side A
+            scanner_.setSPIMNumSides(1);
+            scanner_.setSPIMFirstSide(ASIScanner.SPIMSide.A);
 
             // get the piezo card ready
             // need to do this for stage scanning too, which makes sure the piezo amplitude is 0
@@ -533,8 +460,8 @@ public class PLogicScape {
 
             if (NumberUtils.outsideRange(piezoCenter - piezoAmplitude / 2, piezoMin, piezoMax)
                     || NumberUtils.outsideRange(piezoCenter + piezoAmplitude / 2, piezoMin, piezoMax)) {
-                model_.logging().reportError("Imaging piezo for view " + view +
-                        " would travel outside the piezo limits during acquisition.");
+                model_.logging().reportError("Imaging piezo would travel outside the piezo limits "
+                        + "during acquisition.");
                 return false;
             }
 
@@ -548,8 +475,8 @@ public class PLogicScape {
                 if (settings.acquisitionMode() == AcquisitionMode.GALVO_SCAN) {
                     // the piezo holds the imaging center for the whole galvo scan, but arming alone
                     // doesn't move it there: the move happens when the state machine fires, inside
-                    // the delay-before-view window, so the first slice can be exposed with the
-                    // piezo still in transit (issue #407); settle it here before arming instead
+                    // the delay before the first slice, which can then be exposed with the piezo
+                    // still in transit (issue #407); settle it here before arming instead
                     // TODO: consider pre-positioning the other acquisition modes too (piezo stacks
                     //   start at piezoCenter - piezoAmplitude / 2, so this would only halve the jump)
                     piezo_.setPosition(piezoCenter);
@@ -581,38 +508,12 @@ public class PLogicScape {
                 piezo_.waitForDevice();
             }
 
-            final boolean isInterleaved = settings.stageScan().enabled()
-                    && settings.acquisitionMode() == AcquisitionMode.STAGE_SCAN_INTERLEAVED;
+            // only an interleaved stage scan uses these, and the card keeps them from an earlier run
+            scanner_.setSPIMPiezoHomeDisable(false);
+            scanner_.setSPIMInterleaveSides(false);
 
-            // even though we have moved piezos to home position let's still tell firmware
-            //    not to move piezos anywhere (i.e. maybe setting "home disable" to true doesn't have any really effect)
-            scanner_.setSPIMPiezoHomeDisable(isInterleaved);
-
-            // set interleaved sides flag low unless we are doing interleaved stage scan
-            scanner_.setSPIMInterleaveSides(isInterleaved);
-
-            // SCAPE sends no sheet width or offset to the galvo's x axis
+            // a run sends no sheet width or offset to the galvo's x axis
         }
-        return true;
-    }
-
-    private boolean cleanUpControllerAfterAcquisitionSide(
-            final int view,
-            final boolean movePiezo,
-            final double piezoPosition) {
-
-        // make sure SPIM state machine is stopped
-        scanner_.setSPIMState(ASIScanner.SPIMState.IDLE);
-        piezo_.setSPIMState(ASIPiezo.SPIMState.IDLE);
-
-        // NB: no sheet width/offset to restore here; SCAPE never writes the galvo's x amplitude or
-        // offset (see prepareControllerForAcquisitionSide), so nothing can have clobbered them.
-
-        // move piezo back to desired position
-        if (movePiezo) {
-            piezo_.setPosition(piezoPosition);
-        }
-
         return true;
     }
 
@@ -633,11 +534,7 @@ public class PLogicScape {
                 plcLaser_.setPreset(17);
                 break;
             case VOLUME_HW:
-                if (settings.volume().firstView() == 1) {
-                    plcLaser_.setPreset(18); // A first
-                } else {
-                    plcLaser_.setPreset(26); // B first
-                }
+                plcLaser_.setPreset(18);
                 break;
             default:
                 model_.logging().reportError("Unknown multichannel mode for hardware switching.");
@@ -683,7 +580,7 @@ public class PLogicScape {
 
         // there are 2 separate 7-channel cases different in the property value for "PLogicMode"
         // 1. (original) with 7-channel laser on own PLogic card, seems to have some odd things that I won't change including only uses 6 lasers
-        // 2. (newer) with 7-channel TTL-triggered on PLogic card shared with single camera trigger output (i.e. not dual-view system)
+        // 2. (newer) with 7-channel TTL-triggered on PLogic card shared with single camera trigger output
         // however they share some things like using cells 17-24 and building a 3-input LUT which code is just copy/paste right now
         final boolean isSevenChannelShutter = plcLaser_.getShutterMode() == ASIPLogic.ShutterMode.SEVEN_CHANNEL_SHUTTER;
         final boolean isSevenChannelShutterTTL = plcLaser_.getShutterMode() == ASIPLogic.ShutterMode.SEVEN_CHANNEL_TTL_SHUTTER;
@@ -788,17 +685,11 @@ public class PLogicScape {
                 }
                 plcLaser_.setPointerPosition(outputNum + 8);
                 plcLaser_.setCellInput(1, ASIPLogic.addrInvert); // enable this AND4
-                // if we are doing per-volume switching with side B first then counter will start at 1 instead of 0
-                // the following lines account for this by incrementing the channel number "match" by 1 in this special case
-                int adjustedChannelNum = channelNum;
-                if (channelMode == ChannelMode.VOLUME_HW && !(settings.volume().firstView() == 1)) {
-                    adjustedChannelNum = (channelNum + 1) % settings.channels().count();
-                }
                 // map the channel number to the equivalent addresses for the AND4
                 // inputs should be either 3 (for LSB high) or 67 (for LSB low)
                 //                     and 4 (for MSB high) or 68 (for MSB low)
-                final int in3 = (adjustedChannelNum & 0x01) > 0 ? counterLSBAddr : counterLSBAddr + ASIPLogic.addrInvert;
-                final int in4 = (adjustedChannelNum & 0x02) > 0 ? counterMSBAddr : counterMSBAddr + ASIPLogic.addrInvert;
+                final int in3 = (channelNum & 0x01) > 0 ? counterLSBAddr : counterLSBAddr + ASIPLogic.addrInvert;
+                final int in4 = (channelNum & 0x02) > 0 ? counterMSBAddr : counterMSBAddr + ASIPLogic.addrInvert;
                 plcLaser_.setCellInput(3, in3);
                 plcLaser_.setCellInput(4, in4);
             }
