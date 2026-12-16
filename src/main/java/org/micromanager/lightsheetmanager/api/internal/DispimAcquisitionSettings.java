@@ -5,12 +5,14 @@ import org.micromanager.lightsheetmanager.api.SheetCalibration;
 import org.micromanager.lightsheetmanager.api.SliceCalibration;
 import org.micromanager.lightsheetmanager.api.SliceSettings;
 import org.micromanager.lightsheetmanager.api.SliceSettingsLightSheet;
+import org.micromanager.lightsheetmanager.api.ViewSettings;
 
 import java.util.Arrays;
 import java.util.Objects;
 
 public class DispimAcquisitionSettings extends BaseAcquisitionSettings implements AcquisitionSettingsDispim {
 
+    private final ViewSettings views;
     private final SliceSettings slice;
     private final SliceSettingsLightSheet sliceLS;
     private final SheetCalibration[] sheetCalibrations;
@@ -23,6 +25,7 @@ public class DispimAcquisitionSettings extends BaseAcquisitionSettings implement
 
     private DispimAcquisitionSettings(Builder builder) {
         super(builder);
+        views = builder.viewBuilder().build();
         slice = builder.sliceBuilder().build();
         sliceLS = builder.sliceLSBuilder().build();
         sheetCalibrations = new DefaultSheetCalibration[2];
@@ -48,6 +51,11 @@ public class DispimAcquisitionSettings extends BaseAcquisitionSettings implement
     @Override
     public Builder copyBuilder() {
         return new Builder(this);
+    }
+
+    @Override
+    public ViewSettings views() {
+        return views;
     }
 
     @Override
@@ -99,6 +107,7 @@ public class DispimAcquisitionSettings extends BaseAcquisitionSettings implement
                 Objects.equals(autofocus(), other.autofocus()) &&
                 Objects.equals(timing(), other.timing()) &&
                 Objects.equals(volume(), other.volume()) &&
+                Objects.equals(views, other.views) &&
                 Objects.equals(slice, other.slice) &&
                 Objects.equals(sliceLS, other.sliceLS) &&
                 Objects.equals(stageScan(), other.stageScan()) &&
@@ -125,6 +134,7 @@ public class DispimAcquisitionSettings extends BaseAcquisitionSettings implement
                 autofocus(),
                 timing(),
                 volume(),
+                views,
                 slice,
                 sliceLS,
                 stageScan(),
@@ -155,6 +165,7 @@ public class DispimAcquisitionSettings extends BaseAcquisitionSettings implement
             extends BaseAcquisitionSettings.Builder<Builder>
             implements AcquisitionSettingsDispim.Builder<Builder> {
 
+        private ViewSettings.Builder viewBuilder = DefaultViewSettings.builder();
         private SliceSettings.Builder sliceBuilder = DefaultSliceSettings.builder();
         private SliceSettingsLightSheet.Builder ssbLS = DefaultSliceSettingsLS.builder(); // maybe this should be LightSheetSliceSettings? replace ssb_?
         private SheetCalibration.Builder[] shcb = new DefaultSheetCalibration.Builder[2];
@@ -174,6 +185,7 @@ public class DispimAcquisitionSettings extends BaseAcquisitionSettings implement
 
         public Builder(final DispimAcquisitionSettings settings) {
             super(settings);
+            viewBuilder = settings.views().copyBuilder();
             sliceBuilder = settings.slice().copyBuilder();
             ssbLS = settings.sliceLS.copyBuilder();
             for (int i = 0; i < 2; i++) {
@@ -204,6 +216,10 @@ public class DispimAcquisitionSettings extends BaseAcquisitionSettings implement
         }
 
         // getters for sub-builders
+        public ViewSettings.Builder viewBuilder() {
+            return viewBuilder;
+        }
+
         public SliceSettings.Builder sliceBuilder() {
             return sliceBuilder;
         }

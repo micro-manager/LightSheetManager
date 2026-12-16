@@ -13,6 +13,13 @@ public interface AcquisitionSettingsDispim extends AcquisitionSettings {
     Builder copyBuilder();
 
     /**
+     * Returns the immutable ViewSettings instance.
+     *
+     * @return immutable ViewSettings instance.
+     */
+    ViewSettings views();
+
+    /**
      * Returns the immutable SliceSettings instance.
      *
      * @return immutable SliceSettings instance.
