@@ -8,7 +8,6 @@ import org.micromanager.PositionList;
 import org.micromanager.Studio;
 import org.micromanager.acqj.main.Acquisition;
 import org.micromanager.acquisition.internal.MMAcquistionControlCallbacks;
-import org.micromanager.acquisition.internal.acqengjcompat.speedtest.SpeedTest;
 import org.micromanager.data.Coords;
 import org.micromanager.data.DataProvider;
 import org.micromanager.data.Datastore;
@@ -288,8 +287,7 @@ public abstract class AcquisitionEngine implements AcquisitionManager, MMAcquist
     /**
      * Returns true from the moment a run is requested until its cleanup has finished. Unlike
      * {@link #isAcquisitionRunning()}, this includes setup, the wait between separate time points
-     * and the cleanup. {@link #requestStop()} acts only while this is true. A speed test does not
-     * count.
+     * and the cleanup. {@link #requestStop()} acts only while this is true.
      *
      * @return true while a run is in progress
      */
@@ -424,21 +422,6 @@ public abstract class AcquisitionEngine implements AcquisitionManager, MMAcquist
     @Override
     public Future<?> requestRun() {
         return requestRun(false);
-    }
-
-    @Override
-    public Future<?> requestSpeedTest() {
-        // on the acquisition executor, so a speed test never overlaps a run
-        return acquisitionExecutor_.submit(() -> {
-            try {
-                updateSettings(); // make sure settings are current
-                SpeedTest.runSpeedTest(acqSettings_.saveDirectory(),
-                      acqSettings_.saveNamePrefix(),
-                      core_, acqSettings_.numTimePoints(), true);
-            } catch (Exception e) {
-                model_.logging().reportError(e);
-            }
-        });
     }
 
     @Override
