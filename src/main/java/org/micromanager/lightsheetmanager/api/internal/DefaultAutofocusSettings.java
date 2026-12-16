@@ -156,10 +156,10 @@ public class DefaultAutofocusSettings implements AutofocusSettings {
     public static class Builder implements AutofocusSettings.Builder {
 
         private boolean enabled = false;
-        private int numImages = 10;
+        private int numImages = 21;
         private double stepSizeUm = 1.0;
-        private boolean showImages = false;
-        private boolean showGraph = false;
+        private boolean showImages = true;
+        private boolean showGraph = true;
         private AutofocusMode mode = AutofocusMode.FIXED_PIEZO_SWEEP_SLICE;
         private AutofocusType scoringMethod = AutofocusType.VOLATH5;
         private String channel = "";
