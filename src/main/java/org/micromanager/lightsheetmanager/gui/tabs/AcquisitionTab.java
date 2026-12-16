@@ -175,6 +175,8 @@ public class AcquisitionTab extends Panel implements ListeningPanel, SettingsLis
         btnPauseAcquisition_.setToolTipText("Pause or resume the running acquisition.");
         btnOpenPlaylist_.setToolTipText(
                 "Open the playlist to run a sequence of acquisitions.");
+        btnSpeedTest_.setToolTipText("Needs a fix in Micro-Manager, its speed test only runs with "
+                + "a camera named \"Camera\".");
 
         final boolean channelsEnabled = settings.channels().enabled();
         cbxUseChannels_ = new CheckBox("Channels", channelsEnabled);
@@ -200,6 +202,7 @@ public class AcquisitionTab extends Panel implements ListeningPanel, SettingsLis
         swapTimingSettingsPanels(isUsingAdvancedTiming);
 
         btnRunOverviewAcq_.setEnabled(false); // TODO: re-enable when these features are put in
+        btnSpeedTest_.setEnabled(false); // TODO: enable when Micro-Manager's speed test is fixed
 
         // set ui sizes, should match the MigLayout constraints
         pnlChannelTable_.setAbsoluteSize(280, 400);
@@ -345,14 +348,12 @@ public class AcquisitionTab extends Panel implements ListeningPanel, SettingsLis
         SwingUtilities.invokeLater(() -> {
             btnRunAcquisition_.setState(false);
             btnPauseAcquisition_.setEnabled(false);
-            btnSpeedTest_.setEnabled(true);
             btnTestAcquisition_.setEnabled(true);
             frame_.setTabsEnabled(true);
         });
     }
 
     private void runAcquisition(boolean speedTest) {
-        btnSpeedTest_.setEnabled(false);
         btnTestAcquisition_.setEnabled(false);
         waitForAcquisition(speedTest
                 ? model_.acquisitions().requestSpeedTest()
@@ -363,7 +364,6 @@ public class AcquisitionTab extends Panel implements ListeningPanel, SettingsLis
         // this run is started from a button that is not the toggle, so select the toggle here
         // or it reads "Start Acquisition" for as long as the test acquisition is running
         btnRunAcquisition_.setState(true);
-        btnSpeedTest_.setEnabled(false);
         btnTestAcquisition_.setEnabled(false);
         waitForAcquisition(model_.acquisitions().requestTestAcquisition());
     }
