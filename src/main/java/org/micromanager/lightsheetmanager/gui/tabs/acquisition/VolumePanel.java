@@ -6,7 +6,6 @@ import org.micromanager.lightsheetmanager.api.VolumeSettings;
 import org.micromanager.lightsheetmanager.api.data.GeometryType;
 import org.micromanager.lightsheetmanager.api.internal.DispimAcquisitionSettings;
 import org.micromanager.lightsheetmanager.api.internal.ScapeAcquisitionSettings;
-import org.micromanager.lightsheetmanager.gui.components.ComboBox;
 import org.micromanager.lightsheetmanager.gui.components.Panel;
 import org.micromanager.lightsheetmanager.gui.components.SettingsListener;
 import org.micromanager.lightsheetmanager.gui.components.Spinner;
@@ -17,9 +16,6 @@ import java.util.Objects;
 public class VolumePanel extends Panel implements SettingsListener {
 
     private GeometryType geometryType_;
-
-    private ComboBox<Integer> cmbNumViews_;
-    private ComboBox<Integer> cmbFirstView_;
 
     private Spinner spnViewDelay_;
     private Spinner spnSliceStepSize_;
@@ -46,33 +42,11 @@ public class VolumePanel extends Panel implements SettingsListener {
 
         geometryType_ = model_.devices().adapter().geometry();
 
-        // create labels for combo boxes
-        final int numImagingPaths = model_.devices().adapter().numImagingPaths();
-        Integer[] viewOptions = new Integer[numImagingPaths];
-        for (int i = 0; i < numImagingPaths; i++) {
-            viewOptions[i] = i + 1;
-        }
-
-        final JLabel lblNumViews = new JLabel("Number of views:");
-        final JLabel lblFirstView = new JLabel("First view:");
         final JLabel lblViewDelay = new JLabel("Delay before view [ms]:");
         final JLabel lblSlicesPerView = new JLabel("Slices per view:");
         final JLabel lblSliceStepSize = new JLabel("Slice step size [µm]:");
 
-        // if the number of sides has changed and the firstView or numViews is larger
-        // than the number of sides, default to 1.
         final VolumeSettings volumeSettings = model_.acquisitions().settings().volume();
-        int numViews = volumeSettings.numViews();
-        int firstView = volumeSettings.firstView();
-        if (numViews > viewOptions.length) {
-            numViews = 1;
-        }
-        if (firstView > viewOptions.length) {
-            firstView = 1;
-        }
-
-        cmbNumViews_ = new ComboBox<>(viewOptions, numViews, 60, 20);
-        cmbFirstView_ = new ComboBox<>(viewOptions, firstView, 60, 20);
 
         spnViewDelay_ = Spinner.createDoubleSpinner(
                 volumeSettings.delayBeforeView(),
@@ -91,10 +65,6 @@ public class VolumePanel extends Panel implements SettingsListener {
             case DISPIM:
                 spnViewDelay_.setToolTipText("Time to wait before the first slice of each view.");
                 spnNumSlices_.setToolTipText("Number of slices in each view.");
-                add(lblNumViews, "");
-                add(cmbNumViews_, "wrap");
-                add(lblFirstView, "");
-                add(cmbFirstView_, "wrap");
                 add(lblViewDelay, "");
                 add(spnViewDelay_, "wrap");
                 add(lblSlicesPerView, "");
@@ -118,20 +88,6 @@ public class VolumePanel extends Panel implements SettingsListener {
     }
 
     private void createEventHandlers() {
-
-        if (geometryType_ == GeometryType.DISPIM) {
-            cmbNumViews_.registerListener(() -> {
-                model_.acquisitions().settingsBuilder().volumeBuilder()
-                        .numViews(cmbNumViews_.getSelected());
-                model_.acquisitions().updateDurationLabels();
-            });
-
-            cmbFirstView_.registerListener(() -> {
-                model_.acquisitions().settingsBuilder().volumeBuilder()
-                        .firstView(cmbFirstView_.getSelected());
-                model_.acquisitions().updateDurationLabels();
-            });
-        }
 
         spnViewDelay_.registerListener(() -> {
             model_.acquisitions().settingsBuilder().volumeBuilder()
@@ -162,8 +118,6 @@ public class VolumePanel extends Panel implements SettingsListener {
             spnSliceStepSize_.setValue(settingsScape.volume().sliceStepSize());
         } else if (settings instanceof DispimAcquisitionSettings) {
             var settingsDispim = (DispimAcquisitionSettings) settings;
-            cmbNumViews_.setSelectedItem(settingsDispim.volume().numViews());
-            cmbFirstView_.setSelectedItem(settingsDispim.volume().firstView());
             spnViewDelay_.setValue(settingsDispim.volume().delayBeforeView());
             spnNumSlices_.setValue(settingsDispim.volume().slicesPerView());
             spnSliceStepSize_.setValue(settingsDispim.volume().sliceStepSize());
