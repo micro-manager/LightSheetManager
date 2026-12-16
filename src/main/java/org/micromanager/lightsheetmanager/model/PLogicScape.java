@@ -135,7 +135,8 @@ public class PLogicScape {
             //    scan settling time = delay before the first slice
 
             // figure out the speed we should be going according to slice period, slice spacing, geometry, etc.
-            final double requestedMotorSpeed = StageScanUtils.computeScanSpeed(settings);  // in mm/sec
+            final double requestedMotorSpeed =
+                    StageScanUtils.computeScanSpeed(settings, true);  // in mm/sec
 
             final double maxSpeed = xyStage_.getMaxSpeedX();
             if (requestedMotorSpeed > (maxSpeed * 0.8)) {

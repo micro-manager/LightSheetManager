@@ -10,6 +10,7 @@ import org.micromanager.lightsheetmanager.api.SliceCalibration;
 import org.micromanager.lightsheetmanager.api.SliceSettings;
 import org.micromanager.lightsheetmanager.api.StageScanSettings;
 import org.micromanager.lightsheetmanager.api.TimingSettings;
+import org.micromanager.lightsheetmanager.api.ViewSettings;
 import org.micromanager.lightsheetmanager.api.VolumeSettings;
 import org.micromanager.lightsheetmanager.api.data.AcquisitionMode;
 import org.micromanager.lightsheetmanager.api.data.CameraData;
@@ -582,6 +583,11 @@ public abstract class BaseAcquisitionSettings implements AcquisitionSettings {
                         (jsonElement, typeOfT, context) -> {
                             // This forces Gson to use the concrete implementation class
                             return context.deserialize(jsonElement, DefaultVolumeSettings.class);
+                        })
+                .registerTypeAdapter(ViewSettings.class, (JsonDeserializer<ViewSettings>)
+                        (jsonElement, typeOfT, context) -> {
+                            // This forces Gson to use the concrete implementation class
+                            return context.deserialize(jsonElement, DefaultViewSettings.class);
                         })
                 .registerTypeAdapter(StageScanSettings.class, (JsonDeserializer<StageScanSettings>)
                         (jsonElement, typeOfT, context) -> {

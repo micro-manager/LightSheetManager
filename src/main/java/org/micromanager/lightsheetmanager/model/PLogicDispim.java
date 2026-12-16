@@ -117,8 +117,8 @@ public class PLogicDispim {
             final DispimAcquisitionSettings settings,
             final double channelOffset) {
 
-        final int numViews = settings.volume().numViews();
-        final int firstView = settings.volume().firstView();
+        final int numViews = settings.views().numViews();
+        final int firstView = settings.views().firstView();
 
         if (numViews > 1 || firstView == 1) {
             final boolean success = prepareControllerForAcquisitionSide(settings, 1, channelOffset, true);
@@ -157,8 +157,8 @@ public class PLogicDispim {
         scanner1_.sa().setModeX(SingleAxis.Mode.DISABLED);
         scanner2_.sa().setModeX(SingleAxis.Mode.DISABLED);
 
-        final int numViews = settings.volume().numViews();
-        final int firstView = settings.volume().firstView();
+        final int numViews = settings.views().numViews();
+        final int firstView = settings.views().firstView();
 
         // set up controller with appropriate SPIM parameters for each active side
         // some of these things only need to be done once if the same micro-mirror
@@ -223,7 +223,8 @@ public class PLogicDispim {
             double actualMotorSpeed;
 
             // figure out the speed we should be going according to slice period, slice spacing, geometry, etc.
-            final double requestedMotorSpeed = StageScanUtils.computeScanSpeed(settings);  // in mm/sec
+            final double requestedMotorSpeed = StageScanUtils.computeScanSpeed(
+                    settings, settings.views().firstView() == 1);  // in mm/sec
 
             final boolean isInterleaved = (settings.acquisitionMode() == AcquisitionMode.STAGE_SCAN_INTERLEAVED);
 
@@ -248,7 +249,7 @@ public class PLogicDispim {
             xyStage_.setAccelerationX(StageScanUtils.computeScanAcceleration(actualMotorSpeed,
                     xyStage_.getMaxSpeedX(), settings.stageScan().accelerationFactor()));
 
-            int numLines = settings.volume().numViews();
+            int numLines = settings.views().numViews();
             if (isInterleaved) {
                 numLines = 1;  // assure in acquisition code that we can't have single-sided interleaved
             }
@@ -256,7 +257,7 @@ public class PLogicDispim {
                     / StageScanUtils.computeScanChannelsPerPass(settings));
             xyStage_.setScanNumLines(numLines);
 
-            final boolean isStageScan2Sided = (settings.acquisitionMode() == AcquisitionMode.STAGE_SCAN) && settings.volume().numViews() == 2;
+            final boolean isStageScan2Sided = (settings.acquisitionMode() == AcquisitionMode.STAGE_SCAN) && settings.views().numViews() == 2;
             xyStage_.setScanPattern(isStageScan2Sided ? ASIXYStage.ScanPattern.SERPENTINE : ASIXYStage.ScanPattern.RASTER);
 
             if (xyStage_.getAxisPolarityX() != ASIXYStage.AxisPolarity.NORMAL) {
@@ -296,8 +297,8 @@ public class PLogicDispim {
         scanner_.setBeamOn(false);
         scanner_.sa().setModeX(SingleAxis.Mode.DISABLED);
 
-        final int numViews = settings.volume().numViews();
-        final int firstView = settings.volume().firstView();
+        final int numViews = settings.views().numViews();
+        final int firstView = settings.views().firstView();
 
         // set up controller with appropriate SPIM parameters for each active side
         // some of these things only need to be done once if the same micro-mirror
@@ -388,8 +389,8 @@ public class PLogicDispim {
         plcCamera_.setPreset(2);
         plcLaser_.setPreset(2);
 
-        final int numViews = settings.volume().numViews();
-        final int firstView = settings.volume().firstView();
+        final int numViews = settings.views().numViews();
+        final int firstView = settings.views().firstView();
 
         if (numViews > 1 || firstView == 1) {
             final boolean success = cleanUpControllerAfterAcquisitionSide(1, centerPiezos, 0.0);
@@ -581,9 +582,9 @@ public class PLogicDispim {
                 scanner.sa().setAmplitudeY(sliceAmplitude);
                 scanner.sa().setOffsetY(sliceCenter);
                 scanner.setSPIMNumSlices(numSlicesHW);
-                scanner.setSPIMNumSides(settings.volume().numViews());
+                scanner.setSPIMNumSides(settings.views().numViews());
 
-                if (settings.volume().firstView() == 1) {
+                if (settings.views().firstView() == 1) {
                     scanner.setSPIMFirstSide(ASIScanner.SPIMSide.A);
                 } else {
                     scanner.setSPIMFirstSide(ASIScanner.SPIMSide.B);
@@ -732,7 +733,7 @@ public class PLogicDispim {
                 plcLaser_.setPreset(17);
                 break;
             case VOLUME_HW:
-                if (settings.volume().firstView() == 1) {
+                if (settings.views().firstView() == 1) {
                     plcLaser_.setPreset(18); // A first
                 } else {
                     plcLaser_.setPreset(26); // B first
@@ -845,7 +846,7 @@ public class PLogicDispim {
                 // if we are doing per-volume switching with side B first then counter will start at 1 instead of 0
                 // the following lines account for this by incrementing the channel number "match" by 1 in this special case
                 int adjustedChannelNum = channelNum;
-                if (channelMode == ChannelMode.VOLUME_HW && !(settings.volume().firstView() == 1)) {
+                if (channelMode == ChannelMode.VOLUME_HW && !(settings.views().firstView() == 1)) {
                     adjustedChannelNum = (channelNum + 1) % settings.channels().count();
                 }
                 // map the channel number to the equivalent addresses for the AND4

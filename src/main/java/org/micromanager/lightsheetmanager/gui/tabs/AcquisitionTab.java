@@ -4,6 +4,7 @@ import java.util.concurrent.Future;
 import javax.swing.SwingUtilities;
 import org.micromanager.lightsheetmanager.LightSheetManagerFrame;
 import org.micromanager.lightsheetmanager.api.AcquisitionSettings;
+import org.micromanager.lightsheetmanager.api.data.GeometryType;
 import org.micromanager.lightsheetmanager.api.internal.ScapeAcquisitionSettings;
 import org.micromanager.lightsheetmanager.gui.components.ListeningPanel;
 import org.micromanager.lightsheetmanager.gui.components.SettingsListener;
@@ -18,6 +19,7 @@ import org.micromanager.lightsheetmanager.gui.tabs.acquisition.SlicePanel;
 import org.micromanager.lightsheetmanager.gui.tabs.acquisition.StatusPanel;
 import org.micromanager.lightsheetmanager.gui.tabs.acquisition.TimePointsPanel;
 import org.micromanager.lightsheetmanager.gui.tabs.acquisition.DurationPanel;
+import org.micromanager.lightsheetmanager.gui.tabs.acquisition.ViewPanel;
 import org.micromanager.lightsheetmanager.gui.tabs.acquisition.VolumePanel;
 import org.micromanager.lightsheetmanager.gui.tabs.channels.ChannelTablePanel;
 import org.micromanager.lightsheetmanager.gui.playlist.AcquisitionTableFrame;
@@ -230,6 +232,9 @@ public class AcquisitionTab extends Panel implements ListeningPanel, SettingsLis
         // as wide as the channel table, so a long message wraps instead of widening the column
         pnlCenter.add(pnlStatus_, "newline, w 280!");
 
+        if (model_.devices().adapter().geometry() == GeometryType.DISPIM) {
+            pnlRight_.add(new ViewPanel(model_), "growx, wrap");
+        }
         pnlRight_.add(pnlVolumeSettings_, "growx, wrap");
         pnlRight_.add(pnlSliceSettings_, "growx, wrap");
         pnlRight_.add(pnlAdvancedTiming_, "growx, wrap");
