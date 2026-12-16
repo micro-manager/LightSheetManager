@@ -105,7 +105,7 @@ public class VolumePanel extends Panel implements SettingsListener {
             case SCAPE:
                 spnViewDelay_.setToolTipText("Time to wait before the first slice of each volume.");
                 spnNumSlices_.setToolTipText("Number of slices in each volume.");
-                add(lblViewDelay, "");
+                add(new JLabel("Delay before volume [ms]:"), "");
                 add(spnViewDelay_, "wrap");
                 add(new JLabel("Number of slices:"), "");
                 add(spnNumSlices_, "wrap");

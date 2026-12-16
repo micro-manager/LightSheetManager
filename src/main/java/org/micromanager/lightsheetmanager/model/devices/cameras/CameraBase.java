@@ -136,7 +136,7 @@ public abstract class CameraBase extends DeviceBase implements LightSheetCamera 
      * @return true if the camera accepted the ROI
      */
     public boolean setROI(final Rectangle roi) {
-        return withLiveModeOff(() -> {
+        return withLiveModeOff(studio_, () -> {
             try {
                 core_.setROI(deviceName_, roi.x, roi.y, roi.width, roi.height);
                 return true;
@@ -150,22 +150,31 @@ public abstract class CameraBase extends DeviceBase implements LightSheetCamera 
     }
 
     /**
-     * Runs a change with live mode stopped, and starts live mode again if it was on.
+     * Returns true if the change succeeds. Live mode is off while it runs, then restored.
+     *
+     * <p>To write to several cameras, wrap all the calls in one {@code withLiveModeOff} so live
+     * mode restarts once:
+     * <pre>{@code
+     * CameraBase.withLiveModeOff(studio, () ->
+     *         camera1.setBinning(2) && camera2.setBinning(2));
+     * }</pre>
      */
-    private boolean withLiveModeOff(final BooleanSupplier change) {
-        final boolean isLiveModeOn = studio_.live().isLiveModeOn();
+    public static boolean withLiveModeOff(final Studio studio, final BooleanSupplier change) {
+        final boolean isLiveModeOn = studio.live().isLiveModeOn();
         if (isLiveModeOn) {
-            studio_.live().setLiveModeOn(false);
+            studio.live().setLiveModeOn(false);
             // close the live mode window if it exists
-            if (studio_.live().getDisplay() != null) {
-                studio_.live().getDisplay().close();
+            if (studio.live().getDisplay() != null) {
+                studio.live().getDisplay().close();
             }
         }
-        final boolean accepted = change.getAsBoolean();
-        if (isLiveModeOn) {
-            studio_.live().setLiveModeOn(true);
+        try {
+            return change.getAsBoolean();
+        } finally {
+            if (isLiveModeOn) {
+                studio.live().setLiveModeOn(true);
+            }
         }
-        return accepted;
     }
 
     /**
@@ -370,7 +379,7 @@ public abstract class CameraBase extends DeviceBase implements LightSheetCamera 
                     + " is acquiring, so its binning was not changed");
             return false;
         }
-        return withLiveModeOff(() -> {
+        return withLiveModeOff(studio_, () -> {
             try {
                 core_.setProperty(deviceName_, BINNING_PROPERTY, value);
             } catch (Exception e) {

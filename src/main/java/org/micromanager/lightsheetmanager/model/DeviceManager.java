@@ -348,6 +348,35 @@ public class DeviceManager {
     }
 
     /**
+     * Returns every imaging camera assigned in the hardware configuration by its logical name,
+     * such as "ImagingCamera1", whether or not it is active; {@link #activeImagingCameras()}
+     * returns only the active ones.
+     */
+    public Map<String, CameraBase> allImagingCameras() {
+        final Map<String, CameraBase> cameras = new LinkedHashMap<>();
+        for (final String name : imagingCameraNames()) {
+            final CameraBase device = device(name);
+            if (device != null) {
+                cameras.put(name, device);
+            }
+        }
+        return cameras;
+    }
+
+    /**
+     * Returns the logical name of the first imaging camera that is acquiring, or null if none is.
+     * Call it with live mode off, because no camera counts as acquiring while it's on.
+     */
+    public String firstAcquiringCameraName() {
+        for (final Map.Entry<String, CameraBase> entry : allImagingCameras().entrySet()) {
+            if (entry.getValue().isAcquiring()) {
+                return entry.getKey();
+            }
+        }
+        return null;
+    }
+
+    /**
      * Returns {@code true} if all cameras in the settings are valid.
      * This is used to detect changes in pre-init properties.
      *
