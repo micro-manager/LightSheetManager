@@ -207,7 +207,7 @@ public class ASIPLogic extends ASITigerBase {
         COUNTER_CLOCK_FALLING_TTL1("17 - counter clock = falling TTL1", 17),
         COUNTER_CLOCK_FALLING_TTL3("18 - counter clock = falling TTL3", 18),
         BNC1_8_ON_9_16("19 - cells 9-16 on BNC1-8", 19),
-        BNC5_8_ON_13_16("20 - cells 13-16 on BNC5-8", 20), // CELLS_13_TO_16_ON_BNC5_TO_BNC8
+        BNC5_8_ON_13_16("20 - cells 13-16 on BNC5-8", 20),
         MOD2_COUNTER("21 - mod2 counter", 21),
         NO_COUNTER("22 - no counter", 22),
         TTL0_7_ON_BNC1_8("23 - TTL0-7 on BNC1-8", 23),
