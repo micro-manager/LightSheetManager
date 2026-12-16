@@ -910,20 +910,21 @@ public class PLogicDispim {
                 return 0;
             }
             String setting = configData.getSetting(plcLaser_.getDeviceName(), "OutputChannel").getPropertyValue();
-            if (setting.equals("output 5 only")) {
-                return 5;
-            } else if (setting.equals("output 6 only")) {
-                return 6;
-            } else if (setting.equals("output 7 only")) {
-                return 7;
-            } else if (setting.equals("output 8 only")) {
-                return 8;
-            } else {
-                model_.logging().reportError("Channel preset \"" + channel.getName() + "\" (group \""
-                        + channelGroup + "\") has PLogic \"OutputChannel\" set to \"" + setting + "\"; it "
-                        + "must be one of \"output 5 only\" through \"output 8 only\" (each channel a "
-                        + "distinct output 5-8). Edit the preset in the main Micro-Manager window.");
-                return 0;
+            switch (setting) {
+                case "output 5 only":
+                    return 5;
+                case "output 6 only":
+                    return 6;
+                case "output 7 only":
+                    return 7;
+                case "output 8 only":
+                    return 8;
+                default:
+                    model_.logging().reportError("Channel preset \"" + channel.getName() + "\" (group \""
+                            + channelGroup + "\") has PLogic \"OutputChannel\" set to \"" + setting + "\"; it "
+                            + "must be one of \"output 5 only\" through \"output 8 only\" (each channel a "
+                            + "distinct output 5-8). Edit the preset in the main Micro-Manager window.");
+                    return 0;
             }
         } catch (Exception e) {
             model_.logging().reportError(e, "Could not get PLogic output from channel");
