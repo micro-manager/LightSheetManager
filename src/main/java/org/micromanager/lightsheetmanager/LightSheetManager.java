@@ -16,6 +16,7 @@ import org.micromanager.lightsheetmanager.model.acquisitions.AcquisitionEngine;
 import org.micromanager.lightsheetmanager.model.acquisitions.AcquisitionEngineDispim;
 import org.micromanager.lightsheetmanager.model.acquisitions.AcquisitionEngineScape;
 import org.micromanager.lightsheetmanager.model.devices.cameras.CameraBase;
+import org.micromanager.lightsheetmanager.model.devices.vendor.ASIScanner;
 
 import java.util.Objects;
 
@@ -114,6 +115,14 @@ public class LightSheetManager implements LightSheetManagerApi, AutoCloseable {
             final CameraBase camera = deviceManager_.device(name);
             if (camera != null) {
                 camera.setTriggerMode(CameraMode.INTERNAL);
+            }
+        }
+
+        // the slice axis parks at its home when the sheet goes off, so make that the center
+        if (geometryType == GeometryType.SCAPE && deviceManager_.isUsingPLogic()) {
+            final ASIScanner scanner = deviceManager_.device("IllumSlice");
+            if (scanner != null) {
+                scanner.setHomeY(0.0);
             }
         }
 
