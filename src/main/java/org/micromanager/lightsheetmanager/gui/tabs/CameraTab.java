@@ -8,6 +8,7 @@ import org.micromanager.lightsheetmanager.gui.components.ComboBox;
 import org.micromanager.lightsheetmanager.gui.components.ListeningPanel;
 import org.micromanager.lightsheetmanager.gui.components.Panel;
 import org.micromanager.lightsheetmanager.gui.components.Spinner;
+import org.micromanager.lightsheetmanager.model.PluginSettings.CameraROI;
 import org.micromanager.lightsheetmanager.model.devices.cameras.CameraBase;
 
 import javax.swing.JLabel;
@@ -49,6 +50,7 @@ public class CameraTab extends Panel implements ListeningPanel {
         createUserInterface();
         createEventHandlers();
         refreshBinning();
+        restoreROI();
         updateCustomROI();
     }
 
@@ -73,7 +75,8 @@ public class CameraTab extends Panel implements ListeningPanel {
         final JLabel lblWidth = new JLabel("Width:");
         final JLabel lblHeight = new JLabel("Height:");
 
-        cbxRestoreROI_ = new CheckBox("Restore ROI", false);
+        cbxRestoreROI_ = new CheckBox("Restore ROI",
+                model_.pluginSettings().cameraROI().restoreAtOpen());
         btnFullROI_ = new Button("Full", 70, 30);
         btnHalfROI_ = new Button("1/2", 70, 30);
         btnQuarterROI_ = new Button("1/4", 70, 30);
@@ -86,10 +89,7 @@ public class CameraTab extends Panel implements ListeningPanel {
         spnWidth_ = Spinner.createIntegerSpinner(0, 0, Integer.MAX_VALUE, 1, 6);
         spnHeight_ = Spinner.createIntegerSpinner(0, 0, Integer.MAX_VALUE, 1, 6);
 
-        cbxRestoreROI_.setEnabled(false); // TODO: save the ROI and restore it when the plugin opens
-
-        cbxRestoreROI_.setToolTipText("Needs to be implemented, it will restore the last ROI when "
-                + "the plugin opens.");
+        cbxRestoreROI_.setToolTipText("Restore the last ROI when the plugin opens.");
         btnFullROI_.setToolTipText("Set every imaging camera to its full sensor.");
         btnHalfROI_.setToolTipText("Set every imaging camera to a centered ROI of half the "
                 + "sensor width and height.");
@@ -127,6 +127,9 @@ public class CameraTab extends Panel implements ListeningPanel {
     }
 
     private void createEventHandlers() {
+        cbxRestoreROI_.registerListener(() -> model_.pluginSettings().cameraROI()
+                .restoreAtOpen(cbxRestoreROI_.isSelected()));
+
         // set the binning on every imaging camera
         cmbBinning_.registerListener(() -> {
             // the combo box also fires while it is refilled
@@ -314,6 +317,29 @@ public class CameraTab extends Panel implements ListeningPanel {
     private void updateBinningState(final String text, final boolean differ) {
         lblBinningState_.setText("<html>" + text + "</html>");
         lblBinningState_.setForeground(differ ? Color.RED : UIManager.getColor("Label.foreground"));
+    }
+
+    /**
+     * Applies the remembered ROI to every imaging camera if the Restore ROI box is ticked.
+     */
+    private void restoreROI() {
+        final CameraROI saved = model_.pluginSettings().cameraROI();
+        if (saved.restoreAtOpen() && saved.preset() != ROIPreset.NONE) {
+            applyROI(camera -> savedROI(camera, saved));
+        }
+    }
+
+    /**
+     * Returns the remembered ROI for this camera, in binned pixels.
+     */
+    private Rectangle savedROI(final CameraBase camera, final CameraROI saved) {
+        if (saved.preset() != ROIPreset.CUSTOM) {
+            return presetROI(camera, saved.preset());
+        }
+        if (saved.binning() != camera.getBinning()) {
+            throw new IllegalStateException("the custom roi was set at another binning");
+        }
+        return saved.rectangle();
     }
 
     /**
