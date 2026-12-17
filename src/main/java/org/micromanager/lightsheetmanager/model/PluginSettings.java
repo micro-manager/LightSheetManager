@@ -2,6 +2,9 @@ package org.micromanager.lightsheetmanager.model;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import org.micromanager.lightsheetmanager.api.data.ROIPreset;
+
+import java.awt.Rectangle;
 
 /**
  * Plugin settings that are not a part of the acquisition settings.
@@ -17,12 +20,21 @@ public class PluginSettings {
 
     private final XYZGrid xyzGrid = new XYZGrid();
 
+    private final CameraROI cameraROI = new CameraROI();
+
     public JoystickData joystickPanel() {
         return joystick;
     }
 
     public XYZGrid xyzGrid() {
         return xyzGrid;
+    }
+
+    /**
+     * Returns the camera ROI that was set last.
+     */
+    public CameraROI cameraROI() {
+        return cameraROI;
     }
 
     public void setPollingPositions(final boolean state) {
@@ -52,6 +64,65 @@ public class PluginSettings {
 
     public static PluginSettings fromJson(final String json) {
         return new Gson().fromJson(json, PluginSettings.class);
+    }
+
+    public static class CameraROI {
+
+        private ROIPreset preset = ROIPreset.NONE;
+
+        // the custom ROI in binned pixels, and the binning of the cameras when it was set
+        private int x;
+        private int y;
+        private int width;
+        private int height;
+        private int binning;
+
+        /**
+         * Returns the ROI preset that was set last.
+         */
+        public ROIPreset preset() {
+            return preset;
+        }
+
+        /**
+         * Returns the custom ROI in binned pixels.
+         */
+        public Rectangle rectangle() {
+            return new Rectangle(x, y, width, height);
+        }
+
+        /**
+         * Returns the binning of the cameras when the custom ROI was set, or 0 if they differed.
+         */
+        public int binning() {
+            return binning;
+        }
+
+        /**
+         * Remembers a preset.
+         */
+        public void remember(final ROIPreset preset) {
+            set(preset, new Rectangle(), 0);
+        }
+
+        /**
+         * Remembers a custom ROI.
+         *
+         * @param roi the ROI in binned pixels
+         * @param binning the binning of the cameras, or 0 if they differ
+         */
+        public void rememberCustom(final Rectangle roi, final int binning) {
+            set(ROIPreset.CUSTOM, roi, binning);
+        }
+
+        private void set(final ROIPreset preset, final Rectangle roi, final int binning) {
+            this.preset = preset;
+            x = roi.x;
+            y = roi.y;
+            width = roi.width;
+            height = roi.height;
+            this.binning = binning;
+        }
     }
 
     public static class JoystickData {

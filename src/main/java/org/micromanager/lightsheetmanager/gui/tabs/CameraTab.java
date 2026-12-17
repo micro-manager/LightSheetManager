@@ -1,6 +1,7 @@
 package org.micromanager.lightsheetmanager.gui.tabs;
 
 import org.micromanager.lightsheetmanager.LightSheetManager;
+import org.micromanager.lightsheetmanager.api.data.ROIPreset;
 import org.micromanager.lightsheetmanager.gui.components.Button;
 import org.micromanager.lightsheetmanager.gui.components.CheckBox;
 import org.micromanager.lightsheetmanager.gui.components.ComboBox;
@@ -48,6 +49,7 @@ public class CameraTab extends Panel implements ListeningPanel {
         createUserInterface();
         createEventHandlers();
         refreshBinning();
+        updateCustomROI();
     }
 
     private void createUserInterface() {
@@ -137,35 +139,61 @@ public class CameraTab extends Panel implements ListeningPanel {
             }
         });
 
-        // roi is full camera
-        btnFullROI_.registerListener(() -> applyROI(this::binnedSensor));
-
-        // roi 1/2
-        btnHalfROI_.registerListener(() -> applyROI(c -> computeCenterRectangle(binnedSensor(c), 2)));
-
-        // roi 1/4
-        btnQuarterROI_.registerListener(() -> applyROI(c -> computeCenterRectangle(binnedSensor(c), 4)));
-
-        // roi 1/8
-        btnEigthROI_.registerListener(() -> applyROI(c -> computeCenterRectangle(binnedSensor(c), 8)));
+        btnFullROI_.registerListener(() -> applyPreset(ROIPreset.FULL));
+        btnHalfROI_.registerListener(() -> applyPreset(ROIPreset.HALF));
+        btnQuarterROI_.registerListener(() -> applyPreset(ROIPreset.QUARTER));
+        btnEigthROI_.registerListener(() -> applyPreset(ROIPreset.EIGHTH));
 
         // set custom roi
-        btnCustomROI_.registerListener(() -> applyROI(c -> customROI()));
+        btnCustomROI_.registerListener(() -> {
+            final Rectangle roi = customROI();
+            if (roi.width < 1 || roi.height < 1) {
+                model_.studio().logs().showError("The Custom ROI is " + describe(roi)
+                        + ". Enter a Width and a Height of at least 1, or press "
+                        + "\"Get Current ROI\" to start from the camera's ROI.");
+                return; // early exit => do not update roi
+            }
+            if (applyROI(camera -> roi)) {
+                model_.pluginSettings().cameraROI().rememberCustom(roi, sharedBinning());
+            }
+        });
 
         // populate spinner with current roi
         btnCurrentROI_.registerListener(() -> {
-            try {
-                final Rectangle roi = model_.devices().firstImagingCamera().getROI();
-                spnOffsetX_.setValue(roi.x);
-                spnOffsetY_.setValue(roi.y);
-                spnWidth_.setValue(roi.width);
-                spnHeight_.setValue(roi.height);
-            } catch (Exception e) {
+            if (model_.devices().firstImagingCamera() == null) {
                 model_.studio().logs().showError(
                         "No imaging camera available; check that a camera is assigned in the hardware "
                         + "configuration and set as Active on the Acquisition tab.");
+                return;
             }
+            updateCustomROI();
         });
+    }
+
+    /**
+     * Updates the Custom ROI fields from the first imaging camera's ROI.
+     */
+    private void updateCustomROI() {
+        final CameraBase camera = model_.devices().firstImagingCamera();
+        if (camera == null) {
+            return;
+        }
+        final Rectangle roi = camera.getROI();
+        // the ROI is empty when it could not be read
+        if (roi.isEmpty()) {
+            return;
+        }
+        spnOffsetX_.setValue(roi.x);
+        spnOffsetY_.setValue(roi.y);
+        spnWidth_.setValue(roi.width);
+        spnHeight_.setValue(roi.height);
+    }
+
+    /**
+     * Returns the rectangle as its size and offset, such as "1200 x 600 at (0, 300)".
+     */
+    private static String describe(final Rectangle roi) {
+        return roi.width + " x " + roi.height + " at (" + roi.x + ", " + roi.y + ")";
     }
 
     /**
@@ -307,19 +335,61 @@ public class CameraTab extends Panel implements ListeningPanel {
     }
 
     /**
+     * Applies a preset ROI to every imaging camera, and remembers it if every camera took it.
+     */
+    private void applyPreset(final ROIPreset preset) {
+        if (applyROI(camera -> presetROI(camera, preset))) {
+            model_.pluginSettings().cameraROI().remember(preset);
+        }
+    }
+
+    /**
+     * Returns the preset's ROI for this camera, in binned pixels.
+     */
+    private Rectangle presetROI(final CameraBase camera, final ROIPreset preset) {
+        final Rectangle sensor = binnedSensor(camera);
+        switch (preset) {
+            case HALF:
+                return computeCenterRectangle(sensor, 2);
+            case QUARTER:
+                return computeCenterRectangle(sensor, 4);
+            case EIGHTH:
+                return computeCenterRectangle(sensor, 8);
+            default:
+                return sensor;
+        }
+    }
+
+    /**
+     * Returns the binning of the imaging cameras, or 0 if they differ.
+     */
+    private int sharedBinning() {
+        int shared = 0;
+        for (final CameraBase camera : model_.devices().allImagingCameras().values()) {
+            final int binning = binningOf(camera);
+            if (binning < 1 || (shared != 0 && binning != shared)) {
+                return 0;
+            }
+            shared = binning;
+        }
+        return shared;
+    }
+
+    /**
      * Applies a per-camera ROI to every imaging camera, then checks that they still agree.
      *
      * <p>Tries every camera, then shows any failures in one message. Cameras with different frame
      * sizes can't image together.
      *
      * @param target computes the ROI to apply to a given camera, in binned pixels
+     * @return true if every imaging camera took its ROI
      */
-    private void applyROI(final Function<CameraBase, Rectangle> target) {
+    private boolean applyROI(final Function<CameraBase, Rectangle> target) {
         final Map<String, CameraBase> cameras = model_.devices().allImagingCameras();
         if (cameras.isEmpty()) {
             model_.studio().logs().showError("No imaging camera available; check that a camera is "
                     + "assigned in the hardware configuration.");
-            return;
+            return false;
         }
 
         // compute every roi first, so one camera that can't be read doesn't stop the rest
@@ -334,8 +404,15 @@ public class CameraTab extends Panel implements ListeningPanel {
                         + entry.getKey() + ": " + e.getMessage());
             }
         }
+        if (cameras.entrySet().stream().allMatch(entry ->
+                entry.getValue().getROI().equals(targets.get(entry.getKey())))) {
+            model_.acquisitions().updateDurationLabels();
+            return true; // early exit => every camera already has its ROI
+        }
 
         final List<String> rejected = new ArrayList<>();
+        // the rectangle each rejecting camera was given
+        final List<String> requestedROIs = new ArrayList<>();
         final boolean changed = CameraBase.withLiveModeOff(model_.studio(), () -> {
             // any roi change clears the core's image buffer, so refuse if any camera is acquiring
             final String acquiring = model_.devices().firstAcquiringCameraName();
@@ -347,19 +424,21 @@ public class CameraTab extends Panel implements ListeningPanel {
             for (final Map.Entry<String, Rectangle> entry : targets.entrySet()) {
                 if (!cameras.get(entry.getKey()).setROI(entry.getValue())) {
                     rejected.add(entry.getKey());
+                    requestedROIs.add(entry.getKey() + " = " + describe(entry.getValue()));
                 }
             }
             return true;
         });
         if (!changed) {
-            return;
+            return false;
         }
 
+        final boolean applied = rejected.isEmpty() && unanswered.isEmpty();
         final String mismatch = CameraBase.describeFrameSizeMismatch(cameras);
         // the slice timing depends on the camera ROI
         model_.acquisitions().updateDurationLabels();
-        if (rejected.isEmpty() && unanswered.isEmpty() && mismatch == null) {
-            return; // early exit => all ROIs equal
+        if (applied && mismatch == null) {
+            return true; // early exit => all ROIs equal
         }
 
         final StringBuilder message = new StringBuilder();
@@ -371,6 +450,7 @@ public class CameraTab extends Panel implements ListeningPanel {
         if (!rejected.isEmpty()) {
             message.append("The requested ROI was rejected by: ")
                     .append(String.join(", ", rejected))
+                    .append(".\n\nRequested: ").append(String.join(", ", requestedROIs))
                     .append(".\n\nThe size can't be 0, and the offset plus the size must fit the "
                             + "sensor at the current binning.\n\n");
         }
@@ -384,6 +464,7 @@ public class CameraTab extends Panel implements ListeningPanel {
             message.append("See the CoreLog for details.");
         }
         model_.studio().logs().showError(message.toString().trim());
+        return applied;
     }
 
     /**
