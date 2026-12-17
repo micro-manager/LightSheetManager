@@ -111,11 +111,8 @@ public class LightSheetManager implements LightSheetManagerApi, AutoCloseable {
 
         // put every imaging camera in internal trigger mode when the plugin launches,
         // so the main window's Live works until an acquisition sets the mode it needs
-        for (String name : deviceManager_.imagingCameraNames()) {
-            final CameraBase camera = deviceManager_.device(name);
-            if (camera != null) {
-                camera.setTriggerMode(CameraMode.INTERNAL);
-            }
+        for (final CameraBase camera : deviceManager_.allImagingCameras().values()) {
+            camera.setTriggerMode(CameraMode.INTERNAL);
         }
 
         // the slice axis parks at its home when the sheet goes off, so make that the center

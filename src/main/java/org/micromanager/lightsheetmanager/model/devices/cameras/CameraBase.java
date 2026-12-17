@@ -246,15 +246,12 @@ public abstract class CameraBase extends DeviceBase implements LightSheetCamera 
         return sizes.toString();
     }
 
-    private static final int UNKNOWN_BINNING = -1;
+    public static final int UNKNOWN_BINNING = -1;
 
     /**
-     * Reads a camera's binning for reporting, or returns {@link #UNKNOWN_BINNING} if it cannot.
-     *
-     * <p>Binning is diagnostic here, so a camera that cannot report it must not be able to break the
-     * frame-size check that protects against a JVM kill.
+     * Returns the camera's binning factor, or {@link #UNKNOWN_BINNING} if it cannot be read.
      */
-    private static int binningOrUnknown(final CameraBase camera) {
+    public static int binningOrUnknown(final CameraBase camera) {
         try {
             return camera.getBinning();
         } catch (Exception e) {
@@ -306,10 +303,6 @@ public abstract class CameraBase extends DeviceBase implements LightSheetCamera 
         } catch (NumberFormatException e) {
             return -1;
         }
-    }
-
-    public void setROI() {
-        // TODO: set custom roi from camera tab :: store in model
     }
 
     public int roiVerticalOffset(Rectangle roi, Rectangle sensor) {

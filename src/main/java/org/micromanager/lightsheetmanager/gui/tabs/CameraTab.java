@@ -279,12 +279,13 @@ public class CameraTab extends Panel implements ListeningPanel {
                 final List<String> lines = new ArrayList<>();
                 boolean allKnown = true;
                 for (final Map.Entry<String, CameraBase> entry : imagingCameras.entrySet()) {
-                    final int binning = binningOf(entry.getValue());
-                    if (binning < 1) {
+                    final int binning = CameraBase.binningOrUnknown(entry.getValue());
+                    if (binning == CameraBase.UNKNOWN_BINNING) {
                         allKnown = false;
+                        lines.add(entry.getKey() + " = unknown");
+                    } else {
+                        lines.add(entry.getKey() + " = " + binning + "x" + binning);
                     }
-                    lines.add(entry.getKey() + " = "
-                            + (binning > 0 ? binning + "x" + binning : "unknown"));
                 }
                 if (binningFactors_.length == 0) {
                     lines.add("(no binning every camera offers)");
@@ -313,17 +314,6 @@ public class CameraTab extends Panel implements ListeningPanel {
     private void updateBinningState(final String text, final boolean differ) {
         lblBinningState_.setText("<html>" + text + "</html>");
         lblBinningState_.setForeground(differ ? Color.RED : UIManager.getColor("Label.foreground"));
-    }
-
-    /**
-     * Returns the camera's binning factor, or -1 if it cannot be read.
-     */
-    private static int binningOf(final CameraBase camera) {
-        try {
-            return camera.getBinning();
-        } catch (Exception e) {
-            return -1;
-        }
     }
 
     /**
@@ -358,8 +348,8 @@ public class CameraTab extends Panel implements ListeningPanel {
     private int sharedBinning() {
         int shared = 0;
         for (final CameraBase camera : model_.devices().allImagingCameras().values()) {
-            final int binning = binningOf(camera);
-            if (binning < 1 || (shared != 0 && binning != shared)) {
+            final int binning = CameraBase.binningOrUnknown(camera);
+            if (binning == CameraBase.UNKNOWN_BINNING || (shared != 0 && binning != shared)) {
                 return 0;
             }
             shared = binning;
@@ -483,14 +473,6 @@ public class CameraTab extends Panel implements ListeningPanel {
 
     // Computes the ROI based on a scaling factor.
     private Rectangle computeCenterRectangle(final Rectangle rect, final int scale) {
-        if (scale < 1) {
-            model_.studio().logs().showError("scale must be >= 1; could not compute ROI!");
-            return rect;
-        }
-        if (rect.x != 0 || rect.y != 0) {
-            model_.studio().logs().showError("position must be (0, 0); could not compute ROI!");
-            return rect;
-        }
         final int width = rect.width / scale;
         final int height = rect.height / scale;
         final int x = (rect.width - width) / 2;
