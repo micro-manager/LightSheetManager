@@ -48,6 +48,7 @@ public class CameraTab extends Panel implements ListeningPanel {
         createUserInterface();
         createEventHandlers();
         refreshBinning();
+        updateCustomROI();
     }
 
     private void createUserInterface() {
@@ -150,22 +151,53 @@ public class CameraTab extends Panel implements ListeningPanel {
         btnEigthROI_.registerListener(() -> applyROI(c -> computeCenterRectangle(binnedSensor(c), 8)));
 
         // set custom roi
-        btnCustomROI_.registerListener(() -> applyROI(c -> customROI()));
+        btnCustomROI_.registerListener(() -> {
+            final Rectangle roi = customROI();
+            if (roi.width < 1 || roi.height < 1) {
+                model_.studio().logs().showError("The Custom ROI is " + describe(roi)
+                        + ". Enter a Width and a Height of at least 1, or press "
+                        + "\"Get Current ROI\" to start from the camera's ROI.");
+                return; // early exit => do not update roi
+            }
+            applyROI(camera -> roi);
+        });
 
         // populate spinner with current roi
         btnCurrentROI_.registerListener(() -> {
-            try {
-                final Rectangle roi = model_.devices().firstImagingCamera().getROI();
-                spnOffsetX_.setValue(roi.x);
-                spnOffsetY_.setValue(roi.y);
-                spnWidth_.setValue(roi.width);
-                spnHeight_.setValue(roi.height);
-            } catch (Exception e) {
+            if (model_.devices().firstImagingCamera() == null) {
                 model_.studio().logs().showError(
                         "No imaging camera available; check that a camera is assigned in the hardware "
                         + "configuration and set as Active on the Acquisition tab.");
+                return;
             }
+            updateCustomROI();
         });
+    }
+
+    /**
+     * Updates the Custom ROI fields from the first imaging camera's ROI.
+     */
+    private void updateCustomROI() {
+        final CameraBase camera = model_.devices().firstImagingCamera();
+        if (camera == null) {
+            return;
+        }
+        final Rectangle roi = camera.getROI();
+        // the ROI is empty when it could not be read
+        if (roi.isEmpty()) {
+            return;
+        }
+        spnOffsetX_.setValue(roi.x);
+        spnOffsetY_.setValue(roi.y);
+        spnWidth_.setValue(roi.width);
+        spnHeight_.setValue(roi.height);
+    }
+
+    /**
+     * Returns the rectangle as its size and offset, such as "1200 x 600 at (0, 300)".
+     */
+    private static String describe(final Rectangle roi) {
+        return roi.width + " x " + roi.height + " at (" + roi.x + ", " + roi.y + ")";
     }
 
     /**
@@ -336,6 +368,8 @@ public class CameraTab extends Panel implements ListeningPanel {
         }
 
         final List<String> rejected = new ArrayList<>();
+        // the rectangle each rejecting camera was given
+        final List<String> requestedROIs = new ArrayList<>();
         final boolean changed = CameraBase.withLiveModeOff(model_.studio(), () -> {
             // any roi change clears the core's image buffer, so refuse if any camera is acquiring
             final String acquiring = model_.devices().firstAcquiringCameraName();
@@ -347,6 +381,7 @@ public class CameraTab extends Panel implements ListeningPanel {
             for (final Map.Entry<String, Rectangle> entry : targets.entrySet()) {
                 if (!cameras.get(entry.getKey()).setROI(entry.getValue())) {
                     rejected.add(entry.getKey());
+                    requestedROIs.add(entry.getKey() + " = " + describe(entry.getValue()));
                 }
             }
             return true;
@@ -371,6 +406,7 @@ public class CameraTab extends Panel implements ListeningPanel {
         if (!rejected.isEmpty()) {
             message.append("The requested ROI was rejected by: ")
                     .append(String.join(", ", rejected))
+                    .append(".\n\nRequested: ").append(String.join(", ", requestedROIs))
                     .append(".\n\nThe size can't be 0, and the offset plus the size must fit the "
                             + "sensor at the current binning.\n\n");
         }
