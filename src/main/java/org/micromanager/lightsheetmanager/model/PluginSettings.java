@@ -68,6 +68,7 @@ public class PluginSettings {
 
     public static class CameraROI {
 
+        private boolean restoreAtOpen = false;
         private ROIPreset preset = ROIPreset.NONE;
 
         // the custom ROI in binned pixels, and the binning of the cameras when it was set
@@ -76,6 +77,17 @@ public class PluginSettings {
         private int width;
         private int height;
         private int binning;
+
+        /**
+         * Returns true if the ROI is restored when the plugin opens.
+         */
+        public boolean restoreAtOpen() {
+            return restoreAtOpen;
+        }
+
+        public void restoreAtOpen(final boolean state) {
+            restoreAtOpen = state;
+        }
 
         /**
          * Returns the ROI preset that was set last.
