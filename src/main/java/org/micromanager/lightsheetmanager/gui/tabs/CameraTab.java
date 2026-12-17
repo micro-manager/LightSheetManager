@@ -206,7 +206,7 @@ public class CameraTab extends Panel implements ListeningPanel {
                     + "assigned in the hardware configuration.");
             return;
         }
-        if (cameras.values().stream().allMatch(camera -> binningOf(camera) == factor)) {
+        if (sharedBinning() == factor) {
             model_.acquisitions().updateDurationLabels();
             refreshBinning();
             return; // early exit => every camera already has this binning
@@ -274,20 +274,14 @@ public class CameraTab extends Panel implements ListeningPanel {
             // adding the first item selects it
             cmbBinning_.setSelectedIndex(-1);
             if (cameras.length == 0) {
-                showBinningState("No imaging camera is assigned.", false);
+                updateBinningState("No imaging camera is assigned.", false);
             } else {
                 final List<String> lines = new ArrayList<>();
-                int agreed = -1;
                 boolean allKnown = true;
-                boolean agree = true;
                 for (final Map.Entry<String, CameraBase> entry : imagingCameras.entrySet()) {
                     final int binning = binningOf(entry.getValue());
                     if (binning < 1) {
                         allKnown = false;
-                    } else if (agreed == -1) {
-                        agreed = binning;
-                    } else if (binning != agreed) {
-                        agree = false;
                     }
                     lines.add(entry.getKey() + " = "
                             + (binning > 0 ? binning + "x" + binning : "unknown"));
@@ -295,19 +289,17 @@ public class CameraTab extends Panel implements ListeningPanel {
                 if (binningFactors_.length == 0) {
                     lines.add("(no binning every camera offers)");
                 }
-                showBinningState(String.join("<br>", lines), allKnown && !agree);
-                // an unreadable camera is never shown as agreeing
-                if (allKnown && agree) {
-                    for (int i = 0; i < binningFactors_.length; i++) {
-                        if (binningFactors_[i] == agreed) {
-                            cmbBinning_.setSelectedIndex(i);
-                        }
+                final int shared = sharedBinning();
+                updateBinningState(String.join("<br>", lines), allKnown && shared == 0);
+                for (int i = 0; i < binningFactors_.length; i++) {
+                    if (binningFactors_[i] == shared) {
+                        cmbBinning_.setSelectedIndex(i);
                     }
                 }
             }
             cmbBinning_.setEnabled(binningFactors_.length > 0);
         } catch (Exception e) {
-            showBinningState("The camera binning could not be read; see the CoreLog.", false);
+            updateBinningState("The camera binning could not be read; see the CoreLog.", false);
             cmbBinning_.setEnabled(false);
             model_.studio().logs().logError("could not read the camera binning: " + e.getMessage());
         } finally {
@@ -316,9 +308,9 @@ public class CameraTab extends Panel implements ListeningPanel {
     }
 
     /**
-     * Shows the binning state one line per camera, in red when the cameras differ.
+     * Updates the binning state, one line per camera, in red when the cameras differ.
      */
-    private void showBinningState(final String text, final boolean differ) {
+    private void updateBinningState(final String text, final boolean differ) {
         lblBinningState_.setText("<html>" + text + "</html>");
         lblBinningState_.setForeground(differ ? Color.RED : UIManager.getColor("Label.foreground"));
     }
