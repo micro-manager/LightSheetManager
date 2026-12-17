@@ -404,6 +404,11 @@ public class CameraTab extends Panel implements ListeningPanel {
                         + entry.getKey() + ": " + e.getMessage());
             }
         }
+        if (cameras.entrySet().stream().allMatch(entry ->
+                entry.getValue().getROI().equals(targets.get(entry.getKey())))) {
+            model_.acquisitions().updateDurationLabels();
+            return true; // early exit => every camera already has its ROI
+        }
 
         final List<String> rejected = new ArrayList<>();
         // the rectangle each rejecting camera was given
