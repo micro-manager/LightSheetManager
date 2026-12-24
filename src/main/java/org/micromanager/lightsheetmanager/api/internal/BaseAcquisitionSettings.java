@@ -58,7 +58,7 @@ public abstract class BaseAcquisitionSettings implements AcquisitionSettings {
         private String saveNamePrefix = "Experiment";
         private boolean saveDuringAcq = false;
         private boolean demoMode = false;
-        private SaveMode saveMode = SaveMode.ND_TIFF;
+        private SaveMode saveMode = SaveMode.MULTIPAGE_TIFF;
         private CameraMode cameraMode = CameraMode.EDGE;
         private CameraData[] imagingCameraOrder = {};
         private boolean useMultiplePositions = false;
